@@ -1,0 +1,35 @@
+{
+  "name": "physia",
+  "version": "0.1.0",
+  "description": "Photoreal 3D scenes made entirely in code. Procedural geometry, materials and environments on top of three.js, for humans and AI coding agents.",
+  "type": "module",
+  "main": "./dist/physia.js",
+  "module": "./dist/physia.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/physia.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE", "docs"],
+  "sideEffects": false,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "build:demo": "vite build --mode demo",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "keywords": ["3d", "three", "threejs", "webgl", "webgpu", "procedural", "photoreal", "pbr", "sdf", "terrain", "ai", "llm"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/bndrwe/physia.git" },
+  "peerDependencies": { "three": ">=0.170.0" },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "three": "^0.187.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.0"
+  }
+}
