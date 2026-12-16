@@ -12,7 +12,7 @@
       "import": "./dist/physia.js"
     }
   },
-  "files": ["dist", "README.md", "LICENSE", "docs"],
+  "files": ["dist", "README.md", "LICENSE"],
   "sideEffects": false,
   "scripts": {
     "dev": "vite",
