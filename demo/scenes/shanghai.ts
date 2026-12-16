@@ -38,12 +38,12 @@ export function shanghai(canvas: string, quality: any, time: any = "dusk") {
     Urban.tower({ position: [700, 420], height: 260, width: 46, shape: "rounded", glass: "#4f6670" }),
     Urban.tower({ position: [620, 40], height: 230, width: 40, shape: "circle", glass: "#55707c" }),
     // the rest of Pudong, the north bank and the Bund
-    Urban.city({ center: [1500, 600], radius: 1500, height: [25, 240], downtown: [1000, 250], spread: 0.35, style: "modern", seed: "pudong" }),
+    Urban.city({ center: [1500, 600], radius: 1850, height: [25, 240], downtown: [1000, 250], spread: 0.35, style: "modern", seed: "pudong" }),
     Urban.city({ center: [400, -1900], radius: 1000, height: [15, 110], seed: "hongkou" }),
     Urban.city({ center: [-1600, 900], radius: 1300, height: [15, 130], seed: "puxi" }),
     Urban.row({ from: [-345, 1300], to: [-310, -450], depth: 35, height: [24, 48], style: "stone", colors: ["#9c8a6c", "#8c7d66", "#a39275"], floodlit: 1, side: -1 }),
   );
 
-  scene.atmosphere({ time, sunElevation: time === "dusk" ? -5 : undefined, fog: 0.07, fogHeight: 200, clouds: 0.3, turbidity: 4 });
+  scene.atmosphere({ time, sunElevation: time === "dusk" ? -5 : undefined, fog: 0.07, fogHeight: 200, clouds: 0.3, turbidity: 4, exposure: 0.8 });
   return scene.mount(canvas);
 }

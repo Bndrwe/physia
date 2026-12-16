@@ -98,7 +98,7 @@ PxFacade px_facade() {
   float r2 = px_hash12(id.yx * 1.37 + seed * 3.1);
   // how many cells one pixel covers: fade detail into its average before it shimmers
   vec2 fw = fwidth(cell);
-  float blur = clamp(max(fw.x, fw.y) * 1.25 - 0.85, 0.0, 1.0);
+  float blur = clamp(max(fw.x, fw.y) * 1.6 - 0.9, 0.0, 1.0);
   float wx = clamp(fw.x, 0.004, 0.5);
   float wy = clamp(fw.y, 0.004, 0.5);
   bool ground = v < fh * 1.35;
@@ -151,17 +151,27 @@ PxFacade px_facade() {
   float tilt = (f.x - 0.5) * (r1 - 0.5) * 0.08 + (f.y - 0.5) * (r2 - 0.5) * 0.05;
   // rooms behind the glass: some blinds, some lights
   float blinds = step(0.72, r2) * (1.0 - blur);
-  // lights come in clusters: whole office floors, a family's few rooms
-  float cluster = px_hash12(vec2(floor(id.x / 5.0), id.y) + seed * 7.7);
-  float lit = step(mix(r1, cluster, 0.65), litShare * 0.6 * (0.25 + 0.75 * night));
+  // lights: offices light whole floors (cleaners, late teams), homes light a unit at a time
+  float on = litShare * (0.25 + 0.75 * night);
+  float floorR = mix(px_hash12(vec2(id.y, seed * 13.1)), px_hash12(vec2(floor(id.y / 4.0), seed * 5.3)), 0.6);
+  float unitR = px_hash12(vec2(floor(id.x / 3.0), id.y) + seed * 7.7);
+  float office = style < 2 ? 1.0 : 0.0;
+  float floorOn = step(floorR, on * 0.75);
+  float lit = office > 0.5
+    ? max(floorOn * step(0.12, r1), step(r1, on * 0.12))
+    : step(mix(r1, unitR, 0.7), on * 0.55);
   if (ground) lit = step(0.15, r1);
-  float warm = px_hash12(id * 2.3 + seed);
-  vec3 lamp = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.86, 0.68), warm);
-  if (warm > 0.55 && style < 2) lamp = vec3(0.82, 0.9, 1.0); // cool office LEDs
-  float room = lit * (0.35 + 0.65 * px_hash12(id + 5.7)) * (1.0 - f.y * 0.35);
-  float avgLit = step(cluster, litShare * 0.6 * (0.25 + 0.75 * night)) * 0.45;
+  float warm = office > 0.5 ? px_hash12(vec2(id.y * 2.3, seed)) : px_hash12(id * 2.3 + seed);
+  vec3 lamp = mix(vec3(1.0, 0.6, 0.3), vec3(1.0, 0.8, 0.58), warm);
+  if (office > 0.5 && warm > 0.35) lamp = mix(vec3(1.0, 0.9, 0.76), vec3(0.85, 0.92, 1.0), floorR); // office LEDs
+  // ceiling fixtures: brighter under the slab, falling off towards the sill
+  float room = lit * (0.45 + 0.55 * px_hash12(id + 5.7)) * (0.55 + 0.45 * smoothstep(0.1, 0.95, f.y));
+  // averages for when windows (then floors) shrink below a pixel: floors stay as stripes first
+  float floorAvg = office > 0.5 ? floorOn * 0.8 + (1.0 - floorOn) * on * 0.1 : step(unitR, on * 0.55) * 0.5;
+  float floorBlur = clamp(fw.y * 1.6 - 0.9, 0.0, 1.0);
+  float avgLit = mix(floorAvg, on * (office > 0.5 ? 0.75 : 0.35), floorBlur) * 0.6;
   room = mix(room, avgLit, blur);
-  vec3 interior = lamp * room * uPxEmit * night * mix(2.2, 1.0, blinds) * 1.1;
+  vec3 interior = lamp * room * uPxEmit * night * mix(2.6, 1.1, blinds);
 
   s.albedo = mix(frame, mix(glass, vec3(0.55, 0.52, 0.48), blinds * 0.6), win);
   s.rough = mix(frameRough, mix(0.04 + r2 * 0.04, 0.45, blinds * 0.5), win);

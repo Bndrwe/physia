@@ -5,6 +5,7 @@ import { Scene, Urban } from "physia";
 const sat = (v: number) => Math.min(1, Math.max(0, v));
 const bump = (x: number, z: number, cx: number, cz: number, r: number, h: number) => h * Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (r * r));
 const ridge = (x: number, z: number) => 1 - Math.abs(Math.sin(x * 0.0043 + Math.sin(z * 0.0021) * 2)) * 0.6 - Math.abs(Math.sin(z * 0.0061 + x * 0.002)) * 0.4;
+const gully = (x: number, z: number) => Math.abs(Math.sin(x * 0.041 + Math.sin(z * 0.013) * 3)) + Math.abs(Math.sin(z * 0.037 - x * 0.011 + Math.sin(x * 0.017) * 2)) * 0.6;
 const wave = (x: number, z: number) =>
   Math.sin(x * 0.0021 + z * 0.0013) * 0.5 + Math.sin(x * 0.0047 - z * 0.0031 + 2) * 0.3 + Math.sin(x * 0.011 + z * 0.009 + 1) * 0.2;
 
@@ -17,7 +18,7 @@ function height(x: number, z: number) {
   const islands = Math.max(150 - Math.hypot(x - 4700, z + 300), 900 - Math.hypot(x - 4300, z + 3000));
   const d = Math.max(marin, city, islands);
   if (d < 0) return -2 - 30 * sat(-d / 250);
-  if (marin > 0) return 1 + Math.pow(sat(marin / 500), 0.6) * (190 + 70 * wave(x, z) + 90 * ridge(x, z));
+  if (marin > 0) return 1 + Math.pow(sat(marin / 500), 0.6) * (190 + 70 * wave(x, z) + 90 * ridge(x, z)) + 22 * sat(marin / 120) * gully(x, z);
   if (islands > 0) return 1 + 60 * sat(islands / 120) + bump(x, z, 4300, -3000, 450, 180);
   return 2 + 55 * sat(city / 120) * (0.8 + 0.2 * wave(x, z)) + bump(x, z, 3600, 2400, 700, 60) + bump(x, z, 5600, 1900, 400, 50) +
     bump(x, z, 6200, 2700, 350, 45) + bump(x, z, 4400, 6200, 1100, 230) + bump(x, z, 2200, 5200, 900, 160);
@@ -49,6 +50,6 @@ export function sanfrancisco(canvas: string, quality: any, time: any = "golden")
     Urban.city({ center: [1500, -2800], radius: 900, height: [6, 12], style: "residential", seed: "sausalito", avoid: [[-500, -1500, 1600]] }),
   );
 
-  scene.atmosphere({ time, sunAzimuth: 285, fog: 0.8, haze: 0.12, fogHeight: 32, clouds: 0.45, turbidity: 4, exposure: 0.85 });
+  scene.atmosphere({ time, sunAzimuth: 285, fog: 0.8, haze: 0.12, fogHeight: 32, clouds: 0.45, turbidity: 2.6, exposure: 0.85 });
   return scene.mount(canvas);
 }

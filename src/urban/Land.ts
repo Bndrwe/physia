@@ -90,8 +90,11 @@ vec3 landAlbedo() {
   col = mix(col, vec3(0.13, 0.115, 0.1) * (0.8 + v * 0.4), smoothstep(0.35, 0.55, slope + fine * 0.05));
   float beach = 1.0 - smoothstep(1.0, 4.0, above + fine * 0.6);
   col = mix(col, vec3(0.32, 0.28, 0.21), beach * (1.0 - smoothstep(0.3, 0.5, slope)));
+  // coastal scrub: dark clumps of bushes, thicker in hollows and on shaded slopes
+  float bush = smoothstep(0.58, 0.82, px_noise(p * 0.09) * 0.5 + 0.5 + px_noise(p * 0.33) * 0.18 + scrub * 0.15 - n.x * 0.1) * (1.0 - beach) * (1.0 - smoothstep(0.45, 0.6, slope));
+  col = mix(col, vec3(0.028, 0.036, 0.02) * (0.75 + fine * 0.5), bush * 0.9);
   col *= 0.85 + fine * 0.1;
-  lH = fine * 0.05 + scrub * px_noise(p * 0.8) * 0.3;
+  lH = fine * 0.05 + scrub * px_noise(p * 0.8) * 0.3 + bush * (px_noise(p * 0.7) * 0.5 + 0.5) * 0.6;
   if (above < 0.0) col *= 0.4;
 
   // city ground: lots, pavements, roads and street lights on a rotated grid
@@ -129,7 +132,7 @@ vec3 landAlbedo() {
     float carCell = floor(along / 9.0);
     float car = step(0.86, px_hash12(vec2(carCell, floor(d * 0.3)) + bid)) * road * (1.0 - far * 0.7);
     vec3 carCol = (fract(carCell * 0.37) > 0.5) ? vec3(1.0, 0.9, 0.75) : vec3(1.0, 0.05, 0.02);
-    lEmit = (sodium * pool * 0.9 * (road + walk * 0.6) + carCol * car * 0.8 + sodium * far * 0.06) * urban * uPxNight * uPxEmit;
+    lEmit = (sodium * pool * 0.9 * (road + walk * 0.6) + carCol * car * 0.8 + sodium * far * (0.1 + 0.5 * step(0.93, px_hash12(floor(q / 14.0))))) * urban * uPxNight * uPxEmit;
   }
   return col;
 }

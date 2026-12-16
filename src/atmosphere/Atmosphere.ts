@@ -205,7 +205,9 @@ function addTwilight(sky: Sky): void {
     .replace("uniform float cloudScale;", "uniform float cloudScale;\nuniform float uTwilight;")
     .replace(
       "gl_FragColor = vec4( texColor, 1.0 );",
-      `if ( uTwilight > 0.0 ) {
+      `// the analytic model runs a little cyan after tone mapping: nudge it toward real sky blue
+      texColor *= vec3( 0.98, 0.94, 1.07 );
+      if ( uTwilight > 0.0 ) {
         float th = max( direction.y, 0.0 );
         vec2 sd = normalize( vSunDirection.xz + 1e-5 );
         vec2 dd = normalize( direction.xz + 1e-5 );
