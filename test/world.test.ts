@@ -13,6 +13,17 @@ describe("terrain simulation", () => {
     }
     return hf;
   };
+  it("samples heights smoothly and exactly at grid points", () => {
+    const hf = make();
+    for (let k = 0; k < 50; k++) {
+      const i = 2 + (k * 7) % 58, j = 2 + (k * 11) % 58;
+      const [x, z] = hf.toWorld(i, j);
+      expect(hf.heightAt(x, z)).toBeCloseTo(hf.heights[i + j * 64], 4);
+      // between grid points the smooth sample stays close to the bilinear one
+      const mx = x + hf.cell * 0.37, mz = z + hf.cell * 0.61;
+      expect(Math.abs(hf.heightAt(mx, mz) - hf.sample(hf.heights, mx, mz))).toBeLessThan(2);
+    }
+  });
   it("is deterministic", () => {
     const a = make(), b = make();
     erode(a, { amount: 0.5, seed: 1 });

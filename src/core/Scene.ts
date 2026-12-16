@@ -256,6 +256,7 @@ export class Scene {
       renderer,
       scene: this.scene,
       camera: this.camera,
+      viewTarget: this.target,
       sunDirection: atmos.sunDirection,
       water: [],
       atmosphereUniforms: atmos.uniforms,

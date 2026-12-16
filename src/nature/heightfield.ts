@@ -55,8 +55,27 @@ export class Heightfield {
     return (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz;
   }
 
+  /**
+   * Smooth (Catmull-Rom) sample. Bilinear heights crease at every cell edge, and when the
+   * render mesh has a different resolution those creases beat into visible contour stripes.
+   */
+  sampleSmooth(field: Float32Array, x: number, z: number): number {
+    const n = this.n;
+    let [gx, gz] = this.toGrid(x, z);
+    gx = Math.min(Math.max(gx, 0), n - 1.0001);
+    gz = Math.min(Math.max(gz, 0), n - 1.0001);
+    const i = Math.floor(gx), j = Math.floor(gz);
+    const fx = gx - i, fz = gz - j;
+    const row = (jj: number) => {
+      const r = Math.min(Math.max(jj, 0), n - 1) * n;
+      const at = (ii: number) => field[Math.min(Math.max(ii, 0), n - 1) + r];
+      return catmull(at(i - 1), at(i), at(i + 1), at(i + 2), fx);
+    };
+    return catmull(row(j - 1), row(j), row(j + 1), row(j + 2), fz);
+  }
+
   heightAt(x: number, z: number): number {
-    return this.sample(this.heights, x, z);
+    return this.sampleSmooth(this.heights, x, z);
   }
 }
 
@@ -242,4 +261,9 @@ function normalise(field: Float32Array, knee: number): void {
     const v = field[i] / p99;
     field[i] = Math.min(1, Math.log1p(v / knee) / Math.log1p(1 / knee));
   }
+}
+
+function catmull(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t, t3 = t2 * t;
+  return 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
 }

@@ -85,9 +85,9 @@ PxSurface px_surface() {
   s.albedo *= 1.0 + smudge * 0.06;
   s.height = px_noise(p * 60.0) * 0.00025 + smudge * 0.0015;
   // tarnish: the metal darkens unevenly before it turns
-  float tarnish = clamp(uPxOxid * 1.2 * (0.6 + 0.6 * px_fbm(p * 0.9 + 3.0, 4)) + cav * uPxOxid, 0.0, 1.0);
-  s.albedo = mix(s.albedo, s.albedo * vec3(0.5, 0.3, 0.2), tarnish * 0.85);
-  s.rough = mix(s.rough, 0.36, tarnish * 0.5);
+  float tarnish = clamp(uPxOxid * 1.8 * (0.6 + 0.6 * px_fbm(p * 0.9 + 3.0, 4)) + cav * uPxOxid, 0.0, 1.0);
+  s.albedo = mix(s.albedo, s.albedo * vec3(0.42, 0.24, 0.15), tarnish * 0.9);
+  s.rough = mix(s.rough, 0.46, tarnish * 0.8);
   // patina or rust: crusty, non metallic, collects in crevices and on surfaces facing up
   float crust = px_fbm(p * 2.2 + 11.0, 5) * 0.5 + 0.5;
   float grow = uPxOxid * (0.9 + 0.5 * max(up.y, 0.0)) + cav * 0.8 * uPxOxid - edg * 0.6;

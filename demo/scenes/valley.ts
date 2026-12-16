@@ -6,7 +6,7 @@ export function valley(canvas: string, quality: any, time: any = "sunset") {
     targetFPS: 60,
     quality,
     seed: "valley",
-    camera: { position: [-150, 18, 150], target: [40, 6, -40], focalLength: 32 },
+    camera: { position: [120, 3, -20], target: [-200, 20, 30], focalLength: 23, aboveGround: true },
   });
 
   scene.add(

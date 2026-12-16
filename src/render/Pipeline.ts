@@ -27,7 +27,7 @@ const LensShader = {
     uTime: { value: 0 },
     uVignette: { value: 0.28 },
     uGrain: { value: 0.025 },
-    uAberration: { value: 0.0012 },
+    uAberration: { value: 0.0006 },
     uSaturation: { value: 1.05 },
     uContrast: { value: 1.04 },
     uResolution: { value: new THREE.Vector2(1, 1) },

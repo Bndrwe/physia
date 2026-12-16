@@ -153,6 +153,19 @@ export class Forest implements Buildable {
     const water = ctx.water;
     const out: TreeInstance[] = [];
     const baseTint = new THREE.Color(1, 1, 1);
+    const cam = ctx.camera.position, aim = ctx.viewTarget;
+    const ax = aim.x - cam.x, az = aim.z - cam.z;
+    const aimLen = Math.hypot(ax, az) || 1;
+    const reach = Math.min(25, aimLen);
+    const shotBlocked = (x: number, z: number) => {
+      const dx = x - cam.x, dz = z - cam.z;
+      if (dx * dx + dz * dz < 49) return true;
+      const t = Math.max(0, Math.min(reach, (dx * ax + dz * az) / aimLen));
+      const ex = dx - (ax / aimLen) * t, ez = dz - (az / aimLen) * t;
+      if (ex * ex + ez * ez < 4.5 * 4.5) return true;
+      // a small clearing around a close subject
+      return aimLen < 40 && (x - aim.x) ** 2 + (z - aim.z) ** 2 < 36;
+    };
     for (let gz = -half; gz < half; gz += spacing) {
       for (let gx = -half; gx < half; gx += spacing) {
         const x = gx + rnd.range(0, spacing);
@@ -177,6 +190,8 @@ export class Forest implements Buildable {
         if (rnd.float() > p) continue;
         const hScale = rnd.range(0.65, 1.25) * (0.75 + 0.25 * cluster);
         const tint = baseTint.clone().setRGB(rnd.range(0.85, 1.12), rnd.range(0.88, 1.1), rnd.range(0.8, 1.05));
+        // keep the opening shot clear: nothing on the camera or between it and its subject
+        if (shotBlocked(x, z)) continue;
         out.push({ x, y: y - 0.2, z, scale: hScale, rot: rnd.range(0, Math.PI * 2), variant: rnd.int(0, VARIANTS - 1), tint });
       }
     }

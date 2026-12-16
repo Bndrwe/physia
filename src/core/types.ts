@@ -30,6 +30,8 @@ export interface BuildContext {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  /** Point the opening camera looks at. */
+  viewTarget: THREE.Vector3;
   /** Direction towards the sun (unit). */
   sunDirection: THREE.Vector3;
   ground?: Ground;

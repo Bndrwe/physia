@@ -68,7 +68,7 @@ vec3 terrainAlbedo() {
   vec3 soil = vec3(0.09, 0.065, 0.045) * (0.85 + m3 * 0.2);
 
   // rock, with strata and lichen
-  float strata = px_noise(vec3(p.x * 0.05, p.y * 0.9 + px_noise(p * 0.04) * 2.0, p.z * 0.05));
+  float strata = px_noise(vec3(p.x * 0.05, p.y * 0.45 + px_fbm(p * 0.03, 3) * 5.0, p.z * 0.05)) * (0.4 + 0.6 * smoothstep(-0.2, 0.5, m1));
   float crack = px_ridged(p * vec3(0.18, 0.35, 0.18), 5);
   vec3 rock = mix(vec3(0.16, 0.15, 0.135), vec3(0.3, 0.285, 0.26), smoothstep(-0.5, 0.6, strata + m1 * 0.6));
   rock *= 0.75 + crack * 0.45;
