@@ -15,7 +15,6 @@ if (params.has("cam")) {
   const fix = (v?: [number, number, number]) => v && (v[1] < -500 ? [v[0], scene.heightAt(v[0], v[2]) + (-v[1] - 1000), v[2]] : v) as [number, number, number];
   scene.view({ position: fix(vec("cam")), target: fix(vec("look")), fov: params.has("fov") ? Number(params.get("fov")) : undefined });
 }
-console.log("water", scene.waterLevel, "h(0,0)", scene.heightAt(0, 0));
 
 const hud = document.getElementById("hud")!;
 if (params.has("capture")) {

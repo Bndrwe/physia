@@ -1,1 +1,153 @@
-# physia
+# Physia
+
+Photoreal 3D scenes from code alone. Physia is a procedural graphics library on top of three.js: you describe terrain, forests, lakes, sky, shapes and materials in a few lines of TypeScript, and it builds the geometry, shaders and lighting for you. No models, no texture files, no modeling software.
+
+![Pine valley at sunset](docs/images/valley-sunset.jpg)
+
+> Status: early preview (phase 1). The API will change. Not yet published to npm.
+
+## Quick start
+
+```ts
+import { Scene, Nature } from "physia";
+
+const scene = new Scene({ targetFPS: 60, quality: "adaptive" });
+
+scene.add(
+  Nature.terrain({ size: 500, elevation: 80, erosion: 0.6 }),
+  Nature.forest({ species: "pine", density: 0.8 }),
+  Nature.lake({ reflections: true, clarity: 0.8 }),
+);
+
+scene.atmosphere({ time: "sunset", fog: 0.2, clouds: true });
+scene.mount("#canvas");
+```
+
+That is the whole valley scene above. Everything in it (the eroded landform, the trees, the water, the clouds, the light) is generated at load time from those calls.
+
+## Shapes and materials
+
+Shapes are signed distance fields, so booleans and blends never break. They are meshed once at a resolution chosen for the device.
+
+```ts
+import { Geometry, Material } from "physia";
+
+const object = Geometry.sphere(2)
+  .subtract(Geometry.cylinder(0.5, 4))
+  .smooth(0.1)
+  .weather(0.3);
+
+object.material(Material.copper().oxidize(0.4).scratch(0.2));
+scene.add(object.onGround(0, 0, 1));
+```
+
+![Oxidised copper sculpture](docs/images/copper.jpg)
+
+Materials are procedural PBR shaders. Each preset is a starting point, and every modifier returns the material so calls chain:
+
+| Group | Presets |
+| --- | --- |
+| Metal | `copper` `brass` `bronze` `gold` `silver` `steel` `iron` `aluminum` `chrome` |
+| Stone | `granite` `marble` `sandstone` `slate` `basalt` `rock` `concrete` |
+| Wood | `oak` `walnut` `pine` |
+| Other | `plastic(color)` `rubber(color)` `ceramic(color)` `paint(color)` `fabric(color)` `glass(tint)` |
+
+Modifiers: `.oxidize(a)` `.rust(a)` `.scratch(a)` `.dirt(a)` `.wet(a)` `.wear(a)` `.rough(v)` `.polish(a)` `.color(c)` `.scale(s)` `.bump(v)` `.varnish(a)` `.seed(n)`.
+
+Weathering uses the shape itself: crevices collect patina and dirt, convex edges get worn and polished.
+
+### Shape API
+
+Primitives: `sphere` `box` `cylinder` `capsule` `torus` `cone` `ellipsoid` `rock(size, seed)` `custom(sdf, halfSize)`.
+
+Operations (each returns a new shape): `union` / `add`, `subtract`, `intersect`, `smooth(r)`, `inflate(d)`, `weather(a)`, `displace(a, freq)`, `shell(t)`, `twist(r)`, `bend(r)`, `translate`, `rotate`, `scale`.
+
+Placement (on the shape you add): `material(m)`, `at(x, y, z)`, `onGround(x, z, lift)`, `turn(x, y, z)`, `detail(cells)`, `noShadow()`.
+
+## Nature
+
+| Call | Main options |
+| --- | --- |
+| `Nature.terrain()` | `size`, `elevation`, `erosion`, `ruggedness`, `valley`, `snowLine`, `rockSlope`, `dryness`, `horizon`, `seed` |
+| `Nature.forest()` | `species` (`pine`, `spruce`, `fir`), `density`, `height`, `area`, `treeLine`, `maxSlope`, `color`, `seed` |
+| `Nature.lake()` | `center`, `radius`, `depth`, `reflections`, `clarity`, `wind`, `color` |
+| `Nature.rocks()` | `count`, `size`, `area`, `material`, `seed` |
+
+Terrain is a heightfield shaped by droplet hydraulic erosion and thermal erosion, with a far horizon of larger ranges. Forests only grow where slope, altitude and water allow. Lakes carve their own basin.
+
+## Atmosphere
+
+```ts
+scene.atmosphere({ time: "golden", fog: 0.15, clouds: 0.5 });
+```
+
+`time` is `dawn`, `sunrise`, `morning`, `noon`, `afternoon`, `golden`, `sunset`, `dusk`, `night`, or a sun elevation in degrees. Other options: `sunAzimuth`, `fog`, `fogHeight`, `clouds`, `cloudDensity`, `turbidity`, `exposure`, `sunDisc`.
+
+The sky is a physical scattering model. Physia measures it and sets sun strength, ambient light, exposure and bloom from it, so a noon scene and a sunset scene both come out correctly exposed without tuning. Distant terrain gets aerial perspective (height fog plus clear air haze and sun glow), and the same sky, clouds and ground feed the reflections on metals and water.
+
+## Camera
+
+```ts
+new Scene({
+  camera: { position: [-150, 18, 150], target: [40, 6, -40], focalLength: 32, aboveGround: true },
+});
+scene.view({ position, target, fov });
+scene.heightAt(x, z); // terrain height under a point
+```
+
+`focalLength` is in millimetres on a full frame sensor. `aboveGround` treats the y values as heights above the terrain.
+
+## Hardware adaptive quality
+
+`quality` is `"adaptive"` (default), `"low"`, `"medium"`, `"high"` or `"ultra"`.
+
+On mount Physia reads the GPU, core count and memory to pick a starting tier. The tier sets mesh and erosion resolution, tree counts and level of detail distance, shadow map size, shader noise octaves, multisampling, bloom and water reflection resolution. In adaptive mode a controller then watches frame times against `targetFPS`, lowers the render resolution first, and drops or raises a tier when resolution alone is not enough. A tier change at runtime only switches render settings (bloom, shadows); geometry built at load time stays as it is for now. `scene.stats` reports FPS, tier and pixel ratio.
+
+## Writing scenes with AI
+
+The API is designed to be easy for a language model to write correctly:
+
+- One import, a handful of verbs (`Nature.*`, `Geometry.*`, `Material.*`, `scene.add`, `scene.atmosphere`, `scene.mount`).
+- Every option has a sensible default and real world units (metres, degrees, millimetres).
+- Shapes and materials are immutable chains, so there is no ordering trap.
+- Material amounts are plain 0 to 1 numbers and are clamped, so a wrong guess still renders.
+
+A prompt like "a pine valley with a lake at sunset" maps directly onto the quick start code.
+
+## Running the demo
+
+```sh
+npm install
+npm run dev          # http://localhost:5173/?scene=valley or ?scene=copper
+npm test             # unit tests (vitest)
+npm run build        # library build into dist/
+```
+
+Demo URL parameters: `scene` (`valley`, `copper`), `time`, `quality`, `cam=x,y,z`, `look=x,y,z`, `fov`.
+
+## Limitations today
+
+Honest notes on where this preview falls short:
+
+- WebGL only through three.js. The WebGPU backend, Rust/WASM compiler and worker based generation in the roadmap are not started.
+- Generation runs on the main thread. The valley takes a few seconds to build on a laptop.
+- Close up ground reads as a smooth surface. There is no grass geometry yet, and trees seen from a few metres look like layered cards.
+- Only conifers. No broadleaf trees, shrubs, rivers, buildings, water bodies other than lakes, or animation beyond clouds and water.
+- `onGround` uses the shape's unrotated bounds, so a heavily rotated shape may sit slightly high or low.
+- The `ambientOcclusion` quality flag is reserved; there is no AO pass yet (cavity shading in materials covers some of it).
+- Frame rate targets have only been measured in software rendering so far; real laptop numbers are still to come.
+
+## Roadmap
+
+1. Core scene API and three.js integration (this release)
+2. Procedural geometry: SDF operations (started here)
+3. Procedural PBR materials (started here)
+4. Nature: more biomes, grass, broadleaf trees, rivers, weather
+5. Graphics compiler: one definition to many levels of detail, workers
+6. WebGPU backend with WGSL / TSL
+7. Rust and WASM for heavy generation
+8. Tooling, docs and AI scene authoring
+
+## License
+
+MIT
