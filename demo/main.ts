@@ -1,10 +1,12 @@
 import { valley } from "./scenes/valley";
 import { copper } from "./scenes/copper";
+import { shanghai } from "./scenes/shanghai";
+import { sanfrancisco } from "./scenes/sanfrancisco";
 
 const params = new URLSearchParams(location.search);
 const name = params.get("scene") ?? "valley";
 const quality = params.get("quality") ?? "adaptive";
-const scenes: Record<string, (c: string, q: any, t?: any) => any> = { valley, copper };
+const scenes: Record<string, (c: string, q: any, t?: any) => any> = { valley, copper, shanghai, sanfrancisco };
 const time = params.get("time") ?? undefined;
 
 const scene = (scenes[name] ?? valley)("#app", quality, time && !isNaN(Number(time)) ? Number(time) : time);

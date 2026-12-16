@@ -75,13 +75,39 @@ Placement (on the shape you add): `material(m)`, `at(x, y, z)`, `onGround(x, z, 
 
 Terrain is a heightfield shaped by droplet hydraulic erosion and thermal erosion, with a far horizon of larger ranges. Forests only grow where slope, altitude and water allow. Lakes carve their own basin.
 
+## Cities
+
+![Shanghai at blue hour](docs/images/shanghai.jpg)
+
+```ts
+scene.add(
+  Urban.land({ size: 4500, height: (x, z) => riverBank(x, z), sea: 0, streets: { spacing: 120, angle: 8 } }),
+  Urban.tower({ position: [1060, 300], height: 632, shape: "triangle", taper: 0.62, twist: 120 }),
+  Urban.city({ center: [1500, 600], radius: 1500, height: [25, 240], downtown: [1000, 250] }),
+);
+scene.atmosphere({ time: "dusk", fog: 0.07 });
+```
+
+| Call | Main options |
+| --- | --- |
+| `Urban.land()` | `size`, `height(x, z)`, `sea`, `streets` (`spacing`, `width`, `angle`), `sprawl`, `dryness`, `wind` |
+| `Urban.city()` | `center`, `radius`, `height`, `downtown`, `spread`, `density`, `style` (`modern`, `residential`, `historic`, `mixed`), `colors`, `avoid`, `seed` |
+| `Urban.tower()` | `position`, `height`, `width`, `shape` (`box`, `rounded`, `circle`, `triangle`, `octagon`), `taper`, `twist`, `tiers`, `crown`, `style`, `glass`, `color`, `lit`, `floodlit` |
+| `Urban.row()` | `from`, `to`, `depth`, `height`, `style`, `colors`, `floodlit` |
+| `Urban.bridge()` | `from`, `to`, `deck`, `towerHeight`, `towers`, `width`, `color` |
+| `Urban.mast()` | `position`, `height`, `pods`, `color`, `glow` |
+
+Land is a heightfield you describe with a function, with sea, streets, street lights and traffic drawn in its shader. Cities fill the street grid with lots and buildings, taller towards `downtown`. Facades are procedural: glass curtain walls, offices, flats or stone, with floors, mullions and rooms whose lights come on at dusk. Everything lights itself from the same sky, so the same scene works at noon or at night.
+
+![Golden Gate in fog](docs/images/sanfrancisco.jpg)
+
 ## Atmosphere
 
 ```ts
 scene.atmosphere({ time: "golden", fog: 0.15, clouds: 0.5 });
 ```
 
-`time` is `dawn`, `sunrise`, `morning`, `noon`, `afternoon`, `golden`, `sunset`, `dusk`, `night`, or a sun elevation in degrees. Other options: `sunAzimuth`, `fog`, `fogHeight`, `clouds`, `cloudDensity`, `turbidity`, `exposure`, `sunDisc`.
+`time` is `dawn`, `sunrise`, `morning`, `noon`, `afternoon`, `golden`, `sunset`, `dusk`, `night`, or a sun elevation in degrees. Other options: `sunAzimuth`, `fog` (ground fog, which drifts in banks), `haze` (distant air), `fogHeight`, `clouds`, `cloudDensity`, `turbidity`, `exposure`, `sunDisc`.
 
 The sky is a physical scattering model. Physia measures it and sets sun strength, ambient light, exposure and bloom from it, so a noon scene and a sunset scene both come out correctly exposed without tuning. Distant terrain gets aerial perspective (height fog plus clear air haze and sun glow), and the same sky, clouds and ground feed the reflections on metals and water.
 
@@ -118,12 +144,12 @@ A prompt like "a pine valley with a lake at sunset" maps directly onto the quick
 
 ```sh
 npm install
-npm run dev          # http://localhost:5173/?scene=valley or ?scene=copper
+npm run dev          # http://localhost:5173/?scene=valley (also copper, shanghai, sanfrancisco)
 npm test             # unit tests (vitest)
 npm run build        # library build into dist/
 ```
 
-Demo URL parameters: `scene` (`valley`, `copper`), `time`, `quality`, `cam=x,y,z`, `look=x,y,z`, `fov`.
+Demo URL parameters: `scene` (`valley`, `copper`, `shanghai`, `sanfrancisco`), `time`, `quality`, `cam=x,y,z`, `look=x,y,z`, `fov`.
 
 ## Limitations today
 
@@ -132,7 +158,8 @@ Honest notes on where this preview falls short:
 - WebGL only through three.js. The WebGPU backend, Rust/WASM compiler and worker based generation in the roadmap are not started.
 - Generation runs on the main thread. The valley takes a few seconds to build on a laptop.
 - Close up ground reads as a smooth surface. There is no grass geometry yet, and trees seen from a few metres look like layered cards.
-- Only conifers. No broadleaf trees, shrubs, rivers, buildings, water bodies other than lakes, or animation beyond clouds and water.
+- Only conifers. No broadleaf trees, shrubs or rivers, and no animation beyond clouds and water.
+- Buildings are lofted shells with shader facades. There are no interiors, balconies or street furniture yet, and city streets read as a grid of lights rather than modelled roads with cars.
 - `onGround` uses the shape's unrotated bounds, so a heavily rotated shape may sit slightly high or low.
 - The `ambientOcclusion` quality flag is reserved; there is no AO pass yet (cavity shading in materials covers some of it).
 - Frame rate targets have only been measured in software rendering so far; real laptop numbers are still to come.

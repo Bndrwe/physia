@@ -17,6 +17,8 @@ export interface AtmosphereOptions {
   sunAzimuth?: number;
   /** Haze amount, 0 (crystal clear) to 1 (thick fog). Default 0.15. */
   fog?: number;
+  /** Distant air haze, 0 (crystal clear) to 1 (smog). Default: the fog amount. */
+  haze?: number;
   /** Height (m) above which the haze thins out by e. Default 70. */
   fogHeight?: number;
   /** true, false or a coverage amount from 0 to 1. Default true (0.35). */
@@ -31,7 +33,7 @@ export interface AtmosphereOptions {
   sunDisc?: boolean;
 }
 
-const DEFAULTS: Required<Omit<AtmosphereOptions, "sunElevation" | "sunAzimuth">> = {
+const DEFAULTS: Required<Omit<AtmosphereOptions, "sunElevation" | "sunAzimuth" | "haze">> = {
   time: "afternoon",
   fog: 0.15,
   fogHeight: 70,
@@ -66,6 +68,7 @@ export class Atmosphere {
     this.sky.name = "physia.sky";
     this.sky.scale.setScalar(20000);
     this.sky.frustumCulled = false;
+    addTwilight(this.sky);
     this.applyOptions();
     const o = { ...DEFAULTS, ...options };
     const coverage = o.clouds === true ? 0.45 : o.clouds === false ? 0 : (o.clouds as number);
@@ -88,6 +91,9 @@ export class Atmosphere {
     u.mieDirectionalG.value = 0.88;
     u.cloudCoverage.value = 0; // Physia draws its own cloud layer
     u.showSunDisc.value = o.sunDisc ? 1 : 0;
+    // civil and nautical twilight: the clear sky model goes dark, real skies turn deep blue
+    const e = this.elevation;
+    u.uTwilight.value = THREE.MathUtils.smoothstep(-e, -2, 2.5) * (1 - 0.85 * THREE.MathUtils.smoothstep(-e, 7, 15));
 
     const light = sunLight(this.elevation, o.turbidity);
     this.sun.color.copy(light.color);
@@ -96,9 +102,10 @@ export class Atmosphere {
     this.uniforms.uPxSunDir.value.copy(this.sunDirection);
     this.uniforms.uPxSunColor.value.copy(light.color).multiplyScalar(light.intensity * 1.2);
     this.uniforms.uPxFogDensity.value = Math.pow(o.fog, 1.5) * 0.012;
-    this.uniforms.uPxAirDensity.value = 0.00012 + o.fog * 0.001;
+    this.uniforms.uPxAirDensity.value = 0.00012 + (o.haze ?? o.fog) * 0.001;
     this.uniforms.uPxFogFalloff.value = 1 / o.fogHeight;
     this.uniforms.uPxFogEnabled.value = o.fog > 0 ? 1 : 0;
+    this.uniforms.uPxNight.value = THREE.MathUtils.smoothstep(-this.elevation, -6, 6);
   }
 
   /** Adds sky and sun to the scene and builds the environment lighting. */
@@ -165,8 +172,12 @@ export class Atmosphere {
     this.sun.intensity = intensity;
     this.uniforms.uPxSunColor.value.copy(light.color).multiplyScalar(intensity * 0.375);
     // meter for a sunlit white surface, adapting only partly so sunsets stay moody
-    const white = Math.max(intensity / Math.PI, this.skyZenith * 1.5, 1e-4);
-    this.exposure = THREE.MathUtils.clamp(0.85 * Math.pow(0.455 / white, 0.85), 0.15, 8) * o.exposure;
+    // after sunset a photographer exposes for the lights, so the sky stays a deep blue
+    const white = Math.max(intensity / Math.PI, this.skyZenith * 1.5 * (1 + 4 * this.uniforms.uPxNight.value), 1e-4);
+    const metered = THREE.MathUtils.clamp(0.85 * Math.pow(0.455 / white, 0.85), 0.15, 8);
+    this.exposure = metered * o.exposure;
+    // what the meter treats as white, so lamps and windows read the same at any light level
+    this.uniforms.uPxEmit.value = 0.455 * Math.pow(0.85 / metered, 1 / 0.85);
   }
 
   /** Sky radiance scale relative to direct light, so haze matches the sky behind it. */
@@ -184,6 +195,32 @@ export class Atmosphere {
     this.cubeTarget?.dispose();
     this.clouds?.dispose();
   }
+}
+
+/** Adds a twilight sky (blue zenith, orange belt toward the sun, pink belt opposite) to three's Sky. */
+function addTwilight(sky: Sky): void {
+  const m = sky.material;
+  m.uniforms.uTwilight = { value: 0 };
+  m.fragmentShader = m.fragmentShader
+    .replace("uniform float cloudScale;", "uniform float cloudScale;\nuniform float uTwilight;")
+    .replace(
+      "gl_FragColor = vec4( texColor, 1.0 );",
+      `if ( uTwilight > 0.0 ) {
+        float th = max( direction.y, 0.0 );
+        vec2 sd = normalize( vSunDirection.xz + 1e-5 );
+        vec2 dd = normalize( direction.xz + 1e-5 );
+        float mu = dot( sd, dd );
+        vec3 zen = vec3( 0.007, 0.02, 0.095 );
+        vec3 hor = vec3( 0.050, 0.062, 0.105 );
+        vec3 tw = mix( hor, zen, pow( th, 0.4 ) );
+        tw += vec3( 0.34, 0.13, 0.04 ) * pow( mu * 0.5 + 0.5, 5.0 ) * exp( -th * 7.0 );
+        tw += vec3( 0.05, 0.025, 0.045 ) * pow( max( -mu, 0.0 ), 2.0 ) * exp( -pow( ( th - 0.07 ) / 0.06, 2.0 ) );
+        tw *= 1.2;
+        if ( direction.y < 0.0 ) tw = hor * 1.2 * 0.6;
+        texColor = mix( texColor, tw, clamp( uTwilight, 0.0, 1.0 ) * 0.9 ) + tw * 0.1 * uTwilight;
+      }
+      gl_FragColor = vec4( texColor, 1.0 );`,
+    );
 }
 
 function readLuminance(renderer: THREE.WebGLRenderer, target: THREE.WebGLCubeRenderTarget, face: number): number {

@@ -212,7 +212,10 @@ export class Scene {
     this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.quality, this.options.lens);
     this.pipeline.setSize(width, height, renderer.getPixelRatio());
     // only things far brighter than a sunlit white wall glow (the sun, glints, bright sky near it)
-    this.pipeline.bloom.threshold = Math.max(0.5, (this.atmos.sun.intensity / Math.PI) * 4);
+    const u = this.atmos.uniforms;
+    this.pipeline.bloom.threshold = Math.max(1e-4, u.uPxEmit.value * 4);
+    // after dark, lamps and windows get the soft glow a real lens gives them
+    this.pipeline.bloom.strength = 0.16 + 0.22 * u.uPxNight.value;
 
     if (this.options.controls) {
       this.controls = new OrbitControls(this.camera, canvas);

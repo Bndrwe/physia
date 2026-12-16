@@ -26,7 +26,7 @@ export interface LakeOptions {
   color?: THREE.ColorRepresentation;
 }
 
-const WaterShader = {
+export const WaterShader = {
   name: "PhysiaWater",
   uniforms: {
     color: { value: new THREE.Color() },
@@ -82,7 +82,8 @@ const WaterShader = {
       vec3 v = normalize(cameraPosition - vWPos);
 
       // reflection, distorted by the waves
-      vec2 ruv = vUvR.xy / vUvR.w + n.xz * 0.06 * (0.3 + uWind);
+      // waves stretch reflections vertically, the way lights streak across a river at night
+      vec2 ruv = vUvR.xy / vUvR.w + vec2(n.x * 0.04, n.z * 0.12) * (0.3 + uWind);
       vec3 refl = texture2D(tDiffuse, ruv).rgb;
 
       float cosT = max(dot(n, v), 0.0);
@@ -96,7 +97,7 @@ const WaterShader = {
       float viewDepth = depth / max(cosT, 0.15);
       float absorb = 1.0 - exp(-viewDepth * mix(1.2, 0.18, uClarity));
       vec3 sunLit = uPxSunColor * max(uPxSunDir.y, 0.05);
-      vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 6.0, depth)) * (0.6 + sunLit * 0.6);
+      vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 6.0, depth)) * mix(0.6 + sunLit * 0.6, vec3(uPxEmit * 1.5), uPxNight);
 
       // sun glitter
       vec3 hdir = normalize(uPxSunDir + v);

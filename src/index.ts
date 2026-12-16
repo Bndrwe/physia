@@ -8,6 +8,8 @@ export { Shape } from "./geometry/Shape";
 export { Material, PhysiaMaterial, type MaterialParams } from "./materials/Material";
 export { Nature, Terrain, Forest, Lake, Rocks } from "./nature/index";
 export type { TerrainOptions, ForestOptions, LakeOptions, RocksOptions } from "./nature/index";
+export { Urban, Land, City, Tower, Row, Bridge, Mast } from "./urban/index";
+export type { LandOptions, CityOptions, TowerOptions, RowOptions, BridgeOptions, MastOptions } from "./urban/index";
 export type { AtmosphereOptions } from "./atmosphere/Atmosphere";
 export type { TimeOfDay } from "./atmosphere/sun";
 export {
