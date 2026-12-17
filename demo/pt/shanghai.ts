@@ -88,7 +88,7 @@ function rippleNormals(size: number, rx: number, rz: number): THREE.DataTexture 
 const river = new THREE.Mesh(
   new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2),
   new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0.03, 0.027, 0.016), roughness: Number(params.get("wr") ?? 0.06), ior: 1.333,
+    color: new THREE.Color(0.03, 0.027, 0.016), roughness: Number(params.get("wr") ?? 0.03), ior: 1.333,
     // ripples run across the view (along the river), which stretches reflections into vertical streaks
     normalMap: rippleNormals(512, 800, 300), normalScale: new THREE.Vector2(Number(params.get("ns") ?? 0.1), Number(params.get("ns") ?? 0.1)),
   }),
@@ -372,9 +372,15 @@ for (let i = 0; i < 6000 && placed.length < 240; i++) {
       if (t < tiers - 1) { pts = shrink(pts, 0.84 + 0.06 * rnd()); shaftBase = yb + 0.5; }
     }
   } else {
-    prism(towers[fi], pts, GROUND_E - 0.5, GROUND_E + h, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
-    if (h > 70 && shape >= 0.2 && fi < 8 && rnd() < 0.55) finsOn(pts, GROUND_E + 6, GROUND_E + h - 1, fi === 2 || fi === 3 ? 3.4 : 1.8);
-    if (screensLeft > 0 && h > 80 && h < 220 && shape >= 0.2 && inView(x, z, 24) && rnd() < 0.45) { screenOn(pts, GROUND_E + h * 0.3, GROUND_E + h * 0.85, screensLeft % 3); screensLeft--; }
+    // some round and chamfered towers taper toward the top instead of rising as straight boxes
+    const tapered = shape < 0.45 && h > 90 && Math.abs(Math.sin(x * 1.93 + z * 5.11)) < 0.4;
+    if (tapered) {
+      const base = pts, top = 0.7 + 0.12 * Math.abs(Math.sin(x * 0.7 + z * 0.3));
+      loft(towers[fi], (t) => base.map(([px, pz]) => { const f = 1 - (1 - top) * t * t; return [sx + (px - sx) * f, sz + (pz - sz) * f] as [number, number]; }), (t) => GROUND_E - 0.5 + (h + 0.5) * t, 12, tint, tileOf(fi, u0));
+      pts = shrink(pts, top);
+    } else prism(towers[fi], pts, GROUND_E - 0.5, GROUND_E + h, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
+    if (h > 70 && shape >= 0.2 && fi < 8 && rnd() < 0.55 && !tapered) finsOn(pts, GROUND_E + 6, GROUND_E + h - 1, fi === 2 || fi === 3 ? 3.4 : 1.8);
+    if (screensLeft > 0 && h > 80 && h < 220 && shape >= 0.2 && inView(x, z, 24) && rnd() < 0.45) { if (!tapered) screenOn(pts, GROUND_E + h * 0.3, GROUND_E + h * 0.85, screensLeft % 3); screensLeft--; }
   }
   if (h > 90 && shape >= 0.2 && rnd() < 0.45) {
     // a sloped glass crown, lit along its top edge
@@ -744,8 +750,8 @@ cam.updateMatrixWorld();
 
 const photo = new PhotoRenderer(renderer, {
   bounces: Number(params.get("bounces") ?? 4),
-  haze: Number(params.get("haze") ?? 8000), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 2.2),
-  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.2), contrast: Number(params.get("con") ?? 0.35), punch: Number(params.get("punch") ?? 1.45), bloom: Number(params.get("bloom") ?? 0.3), water: { level: 0, streak: Number(params.get("streak") ?? 0.4) },
+  haze: Number(params.get("haze") ?? 15000), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.15), exposure: Number(params.get("exp") ?? 2.2),
+  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.2), contrast: Number(params.get("con") ?? 0.5), punch: Number(params.get("punch") ?? 1.45), bloom: Number(params.get("bloom") ?? 0.22), water: { level: 0, streak: Number(params.get("streak") ?? 0.22) },
 });
 log("bvh", scene.children.length, "objects");
 photo.setScene(scene, cam);
