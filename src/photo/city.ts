@@ -50,6 +50,8 @@ export interface FacadeOptions {
   lit?: number;
   /** Night facade lighting on the frame: a line along each floor slab plus a faint wash (linear color). */
   wash?: RGB;
+  /** Architectural floodlighting: the whole face glows in this color (linear), frame brighter than glass. */
+  flood?: RGB;
   size?: number;
 }
 
@@ -93,8 +95,8 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
   const lit = o.lit ?? 0;
   const alb = new Uint8Array(S * S * 4);
   const orm = new Uint8Array(S * S * 4);
-  const wash = o.wash;
-  const emi = lit > 0 || wash ? new Uint8Array(S * S * 4) : null;
+  const wash = o.wash, flood = o.flood;
+  const emi = lit > 0 || wash || flood ? new Uint8Array(S * S * 4) : null;
   const put = (k: number, r: number, g: number, b: number, rough: number, metal: number) => {
     alb[k] = Math.min(255, r * 255); alb[k + 1] = Math.min(255, g * 255); alb[k + 2] = Math.min(255, b * 255); alb[k + 3] = 255;
     orm[k] = 255; orm[k + 1] = Math.min(255, rough * 255); orm[k + 2] = Math.min(255, metal * 255); orm[k + 3] = 255;
@@ -179,6 +181,15 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
           // slab-edge strip at the bottom of each floor, faint wash elsewhere
           const w = fv < 0.035 ? 0.55 : 0.04;
           e = w; er = wash[0]; eg = wash[1]; eb = wash[2];
+        }
+        if (flood) {
+          // uplit from the base: frame and spandrels glow, glass catches a softer wash that fades upward in each floor
+          // a linear LED along each slab washes the wall above it, so each floor is a band bright at its base
+          const band = fv < 0.06 ? 1.0 : 0.05 + 0.6 * Math.exp(-(fv - 0.06) / 0.1);
+          const pier = kind !== "glass" && (fu < 0.06 || fu > 0.94) ? 1.25 : 1;
+          // on a curtain wall only the spandrel band takes the light; mullions above it stay dim so floors read as clean stripes
+        const fl = win ? (kind === "glass" ? 0.05 * (1 - 0.5 * wv) : 0.3 * band) : kind === "glass" && fv >= 0.262 ? 0.14 * band * grain : band * pier * grain;
+          er = (e * er + fl * flood[0]); eg = (e * eg + fl * flood[1]); eb = (e * eb + fl * flood[2]); e = 1;
         }
         emi[k] = Math.min(255, e * er * 255); emi[k + 1] = Math.min(255, e * eg * 255); emi[k + 2] = Math.min(255, e * eb * 255); emi[k + 3] = 255;
       }

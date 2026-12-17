@@ -23,6 +23,10 @@ export interface PhotoOptions {
   saturation?: number;
   /** Low ground fog, ray marched once per view through a noise field. */
   fog?: FogOptions;
+  /** S-curve contrast after tone mapping, as a photo editor would add (0 = off, 0.3 is moderate). */
+  contrast?: number;
+  /** Saturation after tone mapping, where AgX has muted bright colors (1 = unchanged). */
+  punch?: number;
   /** Lens glare: how much of each pixel's light spreads into a soft halo (0 = off, 0.03 is subtle). */
   bloom?: number;
   /** Height of a water surface. Leftover noise in its glossy reflections is smoothed along the vertical streaks that ripples draw. */
@@ -102,6 +106,8 @@ export class PhotoRenderer {
         tFog: { value: null },
         uFog: { value: 0 },
         uSat: { value: options.saturation ?? 1 },
+        uContrast: { value: options.contrast ?? 0 },
+        uPunch: { value: options.punch ?? 1 },
         tBloom: { value: null },
         uBloom: { value: 0 },
         uWater: { value: options.water ? 1 : 0 },
@@ -113,7 +119,7 @@ export class PhotoRenderer {
         uniform sampler2D tColor; uniform sampler2D tDist; uniform sampler2D tSky;
         uniform mat4 uInvProj; uniform mat4 uCamWorld; uniform vec3 uCamPos;
         uniform float uHaze, uHazeColor, uExposure, uGrain, uVignette, uSeed, uDenoise; uniform vec2 uTexel;
-        uniform sampler2D tFog; uniform float uFog; uniform float uSat;
+        uniform sampler2D tFog; uniform float uFog; uniform float uSat; uniform float uContrast; uniform float uPunch;
         uniform sampler2D tBloom; uniform float uBloom;
         uniform float uWater, uWaterY, uStreak;
         varying vec2 vUv;
@@ -172,6 +178,8 @@ export class PhotoRenderer {
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          if (uContrast > 0.0) { vec3 c = clamp(gl_FragColor.rgb, 0.0, 1.0); gl_FragColor.rgb = mix(c, c * c * (3.0 - 2.0 * c), uContrast); }
+          if (uPunch != 1.0) { float l = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = clamp(mix(vec3(l), gl_FragColor.rgb, uPunch), 0.0, 1.0); }
           float n = hash(gl_FragCoord.xy + uSeed) + hash(gl_FragCoord.xy * 1.37 - uSeed) - 1.0;
           gl_FragColor.rgb += n * uGrain;
         }`,

@@ -1,5 +1,5 @@
 /**
- * Shanghai from the Bund at blue hour, path traced. Lujiazui across the
+ * Shanghai from the Bund at night, path traced. Lujiazui across the
  * Huangpu: the Oriental Pearl Tower, Jin Mao, the World Financial Center and
  * Shanghai Tower, placed at their real bearings from the Bund, plus a
  * district of lit towers, tour boats and the wet granite promenade.
@@ -42,21 +42,16 @@ const cloudN = createNoise("sh-clouds");
 const sky = equirectTexture((d, out) => {
   const e = Math.max(d.y, 0);
   const toSun = d.x * sunAz.x + d.z * sunAz.z; // -1 east .. 1 west
-  const k = Math.pow(1 - e, 3);
-  // deep blue overhead, lighter cobalt low in the east, a fading amber band in the west
-  let r = 0.005 + 0.016 * k, g = 0.01 + 0.024 * k, b = 0.032 + 0.04 * k;
-  const west = Math.max(0, toSun) * Math.pow(1 - e, 8);
-  r += 0.09 * west; g += 0.035 * west; b += 0.014 * west;
-  // city glow: warm light pollution low over the skyline
-  // light pollution: the city lights the haze above it, a murky amber band that fades upward
-  const glow = (Math.exp(-e / 0.05) * 0.7 + Math.exp(-e / 0.22) * 0.3) * (0.7 + 0.3 * Math.max(0, -toSun));
-  r += 0.07 * glow; g += 0.045 * glow; b += 0.03 * glow;
-  // thin cloud streaks, lit from below by the city
+  // full night: near-black navy overhead
+  let r = 0.0035, g = 0.003, b = 0.011;
+  // light pollution: the city's sodium, LED and violet floodlights scatter in the haze, a glow that fades upward
+  const glow = (Math.exp(-e / 0.06) * 0.6 + Math.exp(-e / 0.25) * 0.4) * (0.75 + 0.25 * Math.max(0, -toSun));
+  r += 0.05 * glow; g += 0.014 * glow; b += 0.055 * glow;
+  // a faint, even overcast texture, barely visible
   if (d.y > 0.02) {
     const t = 1 / Math.max(0.06, d.y);
-    const c = smooth(0.05, 0.4, fbm2(cloudN, d.x * t * 0.7, d.z * t * 2.4, 6)) * smooth(0.02, 0.2, d.y) * (1 - smooth(0.5, 0.9, d.y));
-    const lit = 0.4 + 0.6 * Math.exp(-d.y / 0.12); // lit from below by the city near the horizon
-    r = r * (1 - c * 0.5) + c * 0.04 * lit; g = g * (1 - c * 0.5) + c * 0.033 * lit; b = b * (1 - c * 0.5) + c * 0.045 * lit;
+    const c = smooth(0.2, 0.7, fbm2(cloudN, d.x * t * 0.4, d.z * t * 1.2, 5)) * smooth(0.02, 0.2, d.y) * (1 - smooth(0.4, 0.8, d.y));
+    r += c * 0.006; g += c * 0.003; b += c * 0.007;
   }
   if (d.y < 0) { const f = 0.4; r *= f; g *= f; b *= f; }
   out[0] = r; out[1] = g; out[2] = b;
@@ -93,9 +88,9 @@ function rippleNormals(size: number, rx: number, rz: number): THREE.DataTexture 
 const river = new THREE.Mesh(
   new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2),
   new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0.03, 0.027, 0.016), roughness: Number(params.get("wr") ?? 0.035), ior: 1.333,
+    color: new THREE.Color(0.03, 0.027, 0.016), roughness: Number(params.get("wr") ?? 0.06), ior: 1.333,
     // ripples run across the view (along the river), which stretches reflections into vertical streaks
-    normalMap: rippleNormals(512, 800, 300), normalScale: new THREE.Vector2(Number(params.get("ns") ?? 0.35), Number(params.get("ns") ?? 0.35)),
+    normalMap: rippleNormals(512, 800, 300), normalScale: new THREE.Vector2(Number(params.get("ns") ?? 0.07), Number(params.get("ns") ?? 0.07)),
   }),
 );
 scene.add(river);
@@ -197,22 +192,31 @@ for (const p of lamps) {
 // ---- Lujiazui ---------------------------------------------------------------------
 log("towers");
 const facades: Facade[] = [
-  facade("glass", { seed: 11, glass: [0.12, 0.16, 0.19], lit: 0.3 }),
+  facade("glass", { seed: 11, glass: [0.12, 0.16, 0.19], lit: 0.1, flood: [0.85, 0.9, 1.0] }),
   facade("glass", { seed: 13, glass: [0.28, 0.3, 0.31], lit: 0.22, wash: [0.55, 0.7, 1.0] }),
   facade("office", { seed: 15, glass: [0.05, 0.06, 0.07], lit: 0.55 }),
   facade("residential", { seed: 17, glass: [0.05, 0.05, 0.06], lit: 0.4 }),
-  facade("glass", { seed: 19, glass: [0.08, 0.1, 0.12], lit: 0.06, wash: [0.7, 0.85, 1.0] }),
-  facade("office", { seed: 21, glass: [0.06, 0.05, 0.04], lit: 0.3, wash: [1.0, 0.72, 0.35] }),
+  facade("glass", { seed: 19, glass: [0.08, 0.1, 0.12], lit: 0.06, flood: [0.75, 0.88, 1.0] }),
+  facade("office", { seed: 21, glass: [0.06, 0.05, 0.04], lit: 0.3, flood: [1.0, 0.55, 0.16] }),
   facade("glass", { seed: 23, glass: [0.1, 0.13, 0.17], lit: 0.12, wash: [0.3, 0.5, 1.0] }),
   facade("glass", { seed: 25, glass: [0.18, 0.2, 0.2], lit: 0.5, wash: [1.0, 0.95, 0.85] }),
+  // floodlit towers, the look of the Lujiazui skyline at night: gold, warm white and cool white faces
+  facade("office", { seed: 27, glass: [0.06, 0.05, 0.04], lit: 0.15, flood: [1.0, 0.5, 0.14] }),
+  facade("glass", { seed: 29, glass: [0.1, 0.1, 0.1], lit: 0.15, flood: [1.0, 0.86, 0.66] }),
+  facade("glass", { seed: 31, glass: [0.1, 0.12, 0.14], lit: 0.12, flood: [0.7, 0.85, 1.0] }),
+  facade("residential", { seed: 33, glass: [0.05, 0.05, 0.06], lit: 0.25, flood: [1.0, 0.6, 0.22] }),
+  // a few towers washed in color, magenta and electric blue
+  facade("glass", { seed: 35, glass: [0.08, 0.06, 0.1], lit: 0.2, flood: [0.95, 0.2, 0.75] }),
+  facade("glass", { seed: 37, glass: [0.06, 0.08, 0.12], lit: 0.2, flood: [0.15, 0.45, 1.0] }),
 ];
-for (const f of facades) f.material.emissiveIntensity = Number(params.get("win") ?? 1.0);
+const FLOOD = Number(params.get("flood") ?? 0.6);
+facades.forEach((f, i) => { f.material.emissiveIntensity = Number(params.get("win") ?? 1.0) * (i === 0 || i === 5 || i >= 8 ? FLOOD : i === 4 ? 0.85 : 1); });
 const towers = facades.map(() => new UVSoup());
 const roofs = new Soup();
 const tileOf = (fi: number, u = 0): { w: number; h: number; u: number } => ({ w: facades[fi].tileW, h: facades[fi].tileH, u });
 
 // LED outlines on tower tops, in a few colors
-const ledColors: [number, number, number][] = [[0.7, 0.85, 1.0], [0.25, 0.55, 1.0], [0.75, 0.3, 1.0], [1.0, 0.8, 0.55]];
+const ledColors: [number, number, number][] = [[0.7, 0.85, 1.0], [0.25, 0.55, 1.0], [0.75, 0.3, 1.0], [1.0, 0.8, 0.55], [1.0, 0.12, 0.3], [0.15, 0.9, 1.0]];
 const leds = ledColors.map(() => new Soup());
 function outline(pts: [number, number][], y: number, li: number, t = 0.35): void {
   for (let i = 0; i < pts.length; i++) {
@@ -221,9 +225,15 @@ function outline(pts: [number, number][], y: number, li: number, t = 0.35): void
   }
 }
 
-const KEEP_OUT: [number, number, number][] = [[874, 33, 90], [1425, 255, 70], [1596, 555, 75], [1425, 722, 85], [560, -170, 70]];
+const KEEP_OUT: [number, number, number][] = [[874, 33, 90], [1425, 255, 70], [1596, 555, 75], [1425, 722, 85], [700, 12, 75]];
 function free(x: number, z: number, r: number): boolean {
   for (const [kx, kz, kr] of KEEP_OUT) if (Math.hypot(x - kx, z - kz) < kr + r) return false;
+  // keep the view of the Oriental Pearl Tower clear from the camera, as it is from the Bund: it stands at the river's point
+  {
+    const cx = WALL_X - 1.2, cz = camZ, dx = 874 - cx, dz = 33 - cz, L = Math.hypot(dx, dz);
+    const along = ((x - cx) * dx + (z - cz) * dz) / L, across = Math.abs((x - cx) * dz - (z - cz) * dx) / L;
+    if (along > 0 && along < L - 40 && across < r + 50) return false;
+  }
   return true;
 }
 // building-size LED screens, a Lujiazui signature: each a soft two-color gradient behind an LED grid
@@ -243,7 +253,7 @@ function screenTexture(a: RGB, b: RGB, seed: number): THREE.DataTexture {
 }
 const SCREENS: [RGB, RGB][] = [[[0.9, 0.2, 0.6], [0.2, 0.3, 1.0]], [[0.1, 0.8, 1.0], [0.1, 0.25, 0.9]], [[1.0, 0.6, 0.2], [0.9, 0.15, 0.2]]];
 const screenSoups = SCREENS.map(() => new UVSoup());
-let screensLeft = 5;
+let screensLeft = 8;
 const CAM_XZ: [number, number] = [WALL_X - 1.2, camZ];
 const fins = new Soup();
 const VIEW_B = (Number(params.get("bearing") ?? 103) * Math.PI) / 180;
@@ -278,6 +288,25 @@ function screenOn(pts: [number, number][], y0: number, y1: number, si: number): 
   const nxw = -e1z, nzw = e1x; // normal of (a, b, c) for y up
   if (nxw * ox + nzw * oz > 0) s2.quad(a, b, c, d); else s2.quad(d, c, b, a);
 }
+const crowns = new Soup();
+/** A convex footprint capped by a plane that rises `rise` metres along `dir`, its top edges lit. */
+function slopedCap(pts: [number, number][], y0: number, rise: number, dir: [number, number], li: number): void {
+  let cx = 0, cz = 0; for (const [px, pz] of pts) { cx += px; cz += pz; } cx /= pts.length; cz /= pts.length;
+  const pr = pts.map(([px, pz]) => (px - cx) * dir[0] + (pz - cz) * dir[1]);
+  const lo = Math.min(...pr), hi = Math.max(...pr);
+  const yt = pr.map((q) => y0 + rise * (q - lo) / (hi - lo || 1));
+  const glass: RGB = [0.1, 0.12, 0.14];
+  for (let i = 0; i < pts.length; i++) {
+    const j = (i + 1) % pts.length;
+    const [ax, az] = pts[i], [bx2, bz2] = pts[j];
+    if (Math.max(yt[i], yt[j]) - y0 < 0.05) continue;
+    const ox = (ax + bx2) / 2 - cx, oz = (az + bz2) / 2 - cz;
+    const q: V3[] = [[ax, y0, az], [bx2, y0, bz2], [bx2, yt[j], bz2], [ax, yt[i], az]];
+    poly(crowns, yt[i] - y0 < 0.05 ? [q[0], q[1], q[2]] : yt[j] - y0 < 0.05 ? [q[0], q[1], q[3]] : q, glass, [ox, 0, oz]);
+    beam(leds[li], [ax, yt[i], az], [bx2, yt[j], bz2], 0.3, 0.3, [1, 1, 1]);
+  }
+  poly(crowns, pts.map(([px, pz], i) => [px, yt[i], pz] as V3), glass, [0, 1, 0]);
+}
 /** Vertical aluminium fins proud of each flat face, so the fronts have depth and catch light. */
 function finsOn(pts: [number, number][], y0: number, y1: number, spacing: number): void {
   let cx = 0, cz = 0; for (const [px, pz] of pts) { cx += px; cz += pz; } cx /= pts.length; cz /= pts.length;
@@ -303,11 +332,11 @@ for (let i = 0; i < 6000 && placed.length < 240; i++) {
   if (placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + r + 7)) continue;
   placed.push([x, z, r]);
   // taller toward the core around the three supertalls
-  const core = Math.exp(-((x - 1450) ** 2 + (z - 420) ** 2) / (900 * 900));
-  const h = 35 + 70 * rnd() + 120 * core * Math.pow(rnd(), 0.8);
-  const fi = h > 110 ? [0, 1, 2, 6, 7, 6][Math.floor(rnd() * 6)] : [2, 3, 3, 6, 0][Math.floor(rnd() * 5)];
+  const core = Math.exp(-((x - 1350) ** 2 + (z - 380) ** 2) / (1000 * 1000));
+  const h = 35 + 75 * rnd() + 175 * core * Math.pow(rnd(), 0.7);
+  const fi = h > 110 ? [0, 1, 2, 6, 7, 8, 9, 10, 9, 8, 12, 13][Math.floor(rnd() * 12)] : [2, 3, 8, 11, 9, 0, 10, 11][Math.floor(rnd() * 8)];
   const k = 0.75 + rnd() * 0.5;
-  const tint: RGB = fi === 2 || fi === 3 ? [0.55 * k, 0.53 * k, 0.5 * k] : [k, k, k * 1.05];
+  const tint: RGB = fi === 2 || fi === 3 || fi === 8 || fi === 11 ? [0.55 * k, 0.53 * k, 0.5 * k] : [k, k, k * 1.05];
   const shape = rnd();
   let pts: [number, number][];
   if (shape < 0.2) {
@@ -320,30 +349,55 @@ for (let i = 0; i < 6000 && placed.length < 240; i++) {
   let sx = 0, sz = 0; for (const [px, pz] of pts) { sx += px; sz += pz; } sx /= pts.length; sz /= pts.length;
   const shrink = (q: [number, number][], f: number) => q.map(([px, pz]) => [sx + (px - sx) * f, sz + (pz - sz) * f] as [number, number]);
   const u0 = rnd() * 80;
-  if (h > 130 && rnd() < 0.5) {
-    // setback: a podium-to-shaft step two thirds of the way up
-    const hs = h * (0.55 + 0.2 * rnd());
-    prism(towers[fi], pts, GROUND_E - 0.5, GROUND_E + hs, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
-    pts = shrink(pts, 0.78);
-    prism(towers[fi], pts, GROUND_E + hs, GROUND_E + h, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
+  let topY = GROUND_E + h, shaftBase = GROUND_E + 4;
+  if (h > 110 && rnd() < 0.65) {
+    // stepped tiers: the shaft narrows two or three times on the way up
+    const tiers = 2 + Math.floor(rnd() * 2);
+    let yb = GROUND_E - 0.5;
+    for (let t = 0; t < tiers; t++) {
+      const yt = t === tiers - 1 ? GROUND_E + h : GROUND_E + h * (0.45 + 0.5 * (t + 1) / tiers) * (0.9 + 0.1 * rnd());
+      prism(towers[fi], pts, yb, yt, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
+      yb = yt;
+      if (t < tiers - 1) { pts = shrink(pts, 0.84 + 0.06 * rnd()); shaftBase = yb + 0.5; }
+    }
   } else {
     prism(towers[fi], pts, GROUND_E - 0.5, GROUND_E + h, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
-    if (h > 70 && shape >= 0.2 && rnd() < 0.55) finsOn(pts, GROUND_E + 6, GROUND_E + h - 1, fi === 2 || fi === 3 ? 3.4 : 1.8);
+    if (h > 70 && shape >= 0.2 && fi < 8 && rnd() < 0.55) finsOn(pts, GROUND_E + 6, GROUND_E + h - 1, fi === 2 || fi === 3 ? 3.4 : 1.8);
     if (screensLeft > 0 && h > 80 && h < 220 && shape >= 0.2 && inView(x, z, 24) && rnd() < 0.45) { screenOn(pts, GROUND_E + h * 0.3, GROUND_E + h * 0.85, screensLeft % 3); screensLeft--; }
   }
-  if (h > 120 && rnd() < 0.35) {
-    // lit corners: LED lines running up each corner
+  if (h > 90 && shape >= 0.2 && rnd() < 0.45) {
+    // a sloped glass crown, lit along its top edge
+    const a = rnd() * Math.PI * 2;
+    const rise = 8 + h * (0.06 + 0.08 * rnd());
+    slopedCap(pts, topY, rise, [Math.cos(a), Math.sin(a)], Math.floor(rnd() * ledColors.length));
+    topY += rise;
+  }
+  const capped = topY > GROUND_E + h + 0.01;
+  if (h > 80 && rnd() < 0.45) {
+    // lit corners: LED lines running up each corner (on fewer than half of these, picked by position)
     const li = Math.floor(rnd() * ledColors.length);
     const step = Math.max(1, Math.floor(pts.length / 8));
-    for (let c = 0; c < pts.length; c += step) beam(leds[li], [pts[c][0], GROUND_E + 4, pts[c][1]], [pts[c][0], GROUND_E + h, pts[c][1]], 0.3, 0.3, [1, 1, 1], [1, 0, 0]);
+    if (Math.abs(Math.sin(x * 12.9898 + z * 78.233)) < 0.45) for (let c = 0; c < pts.length; c += step) beam(leds[li], [pts[c][0], shaftBase, pts[c][1]], [pts[c][0], GROUND_E + h, pts[c][1]], 0.3, 0.3, [1, 1, 1], [1, 0, 0]);
   }
-  if (h > 160 && rnd() < 0.4) tube(roofs, [[sx, GROUND_E + h, sz], [sx, GROUND_E + h + 25 + rnd() * 30, sz]], (i) => (i === 0 ? 1.2 : 0.2), [0.5, 0.5, 0.52], 6, true);
-  if (h > 120 && rnd() < 0.6) outline(pts, GROUND_E + h - 0.4, Math.floor(rnd() * ledColors.length));
-  if (h > 90 && rnd() < 0.35) {
+  if (!capped && h > 160 && rnd() < 0.4) tube(roofs, [[sx, GROUND_E + h, sz], [sx, GROUND_E + h + 25 + rnd() * 30, sz]], (i) => (i === 0 ? 1.2 : 0.2), [0.5, 0.5, 0.52], 6, true);
+  if (h > 120 && rnd() < 0.6) { const oc = Math.floor(rnd() * ledColors.length); if (Math.abs(Math.sin(x * 4.1 + z * 9.7)) < 0.6) outline(pts, GROUND_E + h - 0.4, oc); }
+  if (!capped && h > 90 && rnd() < 0.35) {
     // crown: a smaller lit box on top
     const inner = shrink(pts, 0.6);
     prism(towers[fi], inner, GROUND_E + h, GROUND_E + h + 8 + rnd() * 14, tint, tileOf(fi), roofs, [0.12, 0.12, 0.12]);
   }
+}
+// low riverside blocks between the river walk and the towers, mostly floodlit
+for (let i = 0, n2 = 0; i < 3000 && n2 < 110; i++) {
+  const z = -240 + rnd() * 2000, x = bankX(z) + 55 + rnd() * 110;
+  const r = 9 + rnd() * 12;
+  if (!pudong(x - 30, z) || !free(x, z, r)) continue;
+  if (placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + r + 4)) continue;
+  placed.push([x, z, r]); n2++;
+  const h = 10 + rnd() * 26;
+  const fi = [3, 1, 6, 3, 8, 3, 1][Math.floor(rnd() * 7)];
+  const k = 0.7 + rnd() * 0.4;
+  prism(towers[fi], rect(x, z, r * 2, r * (1.2 + rnd() * 0.8), rnd() * 0.4), GROUND_E - 0.5, GROUND_E + h, [0.55 * k, 0.53 * k, 0.5 * k], tileOf(fi, rnd() * 80), roofs, [0.12, 0.12, 0.12]);
 }
 // low riverside buildings and lit trees along the far bank
 const bankLights = new Soup();
@@ -363,12 +417,12 @@ const railGlow = new Soup();
     prev = p;
   }
 }
-scene.add(railGlow.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.78, 0.5), emissiveIntensity: 2.5 }), "rail-glow"));
+scene.add(railGlow.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.78, 0.5), emissiveIntensity: 6 }), "rail-glow"));
 const trees = new Soup();
-for (let i = 0; i < 700; i++) {
+for (let i = 0; i < 1500; i++) {
   const z = -240 + rnd() * 2000, x = bankX(z) + 10 + rnd() * 40;
   if (!pudong(x, z) || !free(x, z, 4)) continue;
-  broadleaf(trees, x, GROUND_E, z, { height: 7 + rnd() * 6, color: [0.02, 0.03, 0.015], bark: [0.05, 0.045, 0.04], clusters: 9 }, rnd);
+  broadleaf(trees, x, GROUND_E, z, { height: 9 + rnd() * 7, color: [0.02, 0.03, 0.015], bark: [0.05, 0.045, 0.04], clusters: 9 }, rnd);
 }
 scene.add(trees.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), "bank-trees"));
 
@@ -381,10 +435,10 @@ const PX = 874, PZ = 33, PY = GROUND_E;
   const cols = [0, 1, 2].map((k) => (k / 3) * Math.PI * 2 + Math.PI / 2);
   for (const a of cols) {
     const cx = PX + Math.cos(a) * 9, cz = PZ + Math.sin(a) * 9;
-    tube(white, [[cx, PY - 1, cz], [cx, PY + 150, cz], [cx, PY + 292, cz]], 4.5, [0.62, 0.6, 0.6], 16);
+    tube(white, [[cx, PY - 1, cz], [cx, PY + 150, cz], [cx, PY + 292, cz]], 4.5, [0.15, 0.13, 0.17], 16);
     // inclined legs from the ground to the lower sphere
     const fx = PX + Math.cos(a + Math.PI / 3) * 62, fz = PZ + Math.sin(a + Math.PI / 3) * 62;
-    tube(white, [[fx, PY - 1, fz], [PX + Math.cos(a + Math.PI / 3) * 14, PY + 80, PZ + Math.sin(a + Math.PI / 3) * 14]], 3.4, [0.6, 0.58, 0.58], 14);
+    tube(white, [[fx, PY - 1, fz], [PX + Math.cos(a + Math.PI / 3) * 14, PY + 80, PZ + Math.sin(a + Math.PI / 3) * 14]], 3.4, [0.15, 0.13, 0.17], 14);
   }
   tube(white, [[PX, PY + 290, PZ], [PX, PY + 350, PZ], [PX, PY + 410, PZ], [PX, PY + 468, PZ]], (i) => [4.2, 3.0, 1.6, 0.4][i], [0.7, 0.7, 0.7], 12, true);
   for (const y of [358, 380, 400, 420]) tube(white, [[PX, PY + y, PZ], [PX, PY + y + 1.2, PZ]], 3.4 - (y - 358) * 0.03, [0.75, 0.75, 0.75], 12);
@@ -399,7 +453,7 @@ function ledSphereTexture(): THREE.DataTexture {
     const band = Math.floor(v) % 3 === 0 ? 0.6 : 0.25;
     const k = (y * S + x) * 4;
     // faint glow between the LEDs so the sphere still reads as dark glass with a lattice of lights
-    const e = Math.min(1, 0.035 + 0.03 * Math.exp(-((fv - 0.5) ** 2) / 0.01) + dot * band * 1.8);
+    const e = Math.min(1, 0.07 + 0.05 * Math.exp(-((fv - 0.5) ** 2) / 0.01) + dot * band * 1.8);
     d[k] = 255 * e; d[k + 1] = 255 * e; d[k + 2] = 255 * e; d[k + 3] = 255;
   }
   const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat);
@@ -408,17 +462,26 @@ function ledSphereTexture(): THREE.DataTexture {
 }
 const pearl = new UVSoup();
 const sphereTile = { w: 160, h: 80 };
+const arcade = new Soup(), globesC = new UVSoup();
 sphere(pearl, PX, PY + 93, PZ, 25, [1, 1, 1], 48, 32, sphereTile);
 sphere(pearl, PX, PY + 263, PZ, 22.5, [1, 1, 1], 48, 32, sphereTile);
 sphere(pearl, PX, PY + 342, PZ, 7.5, [1, 1, 1], 24, 16, sphereTile);
 for (const y of [130, 152, 174, 196, 218]) sphere(pearl, PX, PY + y, PZ, 6, [1, 1, 1], 20, 12, sphereTile);
 for (const k of [0, 1, 2]) { const a = (k / 3) * Math.PI * 2 + Math.PI / 6; sphere(pearl, PX + Math.cos(a) * 30, PY + 12, PZ + Math.sin(a) * 30, 9, [1, 1, 1], 24, 16, sphereTile); }
 scene.add(pearl.mesh(new THREE.MeshStandardMaterial({
-  color: new THREE.Color(0.22, 0.04, 0.09), roughness: 0.12, metalness: 0.6,
-  emissive: new THREE.Color(1.0, 0.16, 0.5), emissiveMap: ledSphereTexture(), emissiveIntensity: 1.8,
+  color: new THREE.Color(0.12, 0.05, 0.2), roughness: 0.12, metalness: 0.6,
+  emissive: new THREE.Color(0.55, 0.12, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: Number(params.get("pearl") ?? 1.6),
 }), "pearl-spheres"));
-// faint uplight on the columns
-scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: new THREE.Color(0.55, 0.6, 0.75), emissiveIntensity: 0.22 }), "pearl-columns"));
+// lit sections up the three columns between the spheres: the tower's brightest violet-white bands
+const pearlRings = new Soup();
+for (const a of [0, 1, 2].map((k) => (k / 3) * Math.PI * 2 + Math.PI / 2)) {
+  const cx = PX + Math.cos(a) * 9, cz = PZ + Math.sin(a) * 9;
+  for (let y = 124; y < 236; y += 19) tube(pearlRings, [[cx, PY + y, cz], [cx, PY + y + 8, cz]], 4.75, [1, 1, 1], 16);
+  for (let y = 20; y < 60; y += 17) tube(pearlRings, [[cx, PY + y, cz], [cx, PY + y + 6, cz]], 4.75, [1, 1, 1], 16);
+}
+scene.add(pearlRings.mesh(new THREE.MeshStandardMaterial({ color: 0x110818, roughness: 0.5, emissive: new THREE.Color(0.8, 0.45, 1.0), emissiveIntensity: Number(params.get("pring") ?? 2.2) }), "pearl-rings"));
+// violet floodlight on the columns and spire
+scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: new THREE.Color(0.38, 0.06, 1.0), emissiveIntensity: Number(params.get("pcol") ?? 0.3) }), "pearl-columns"));
 
 // Jin Mao: stepped tiers like a pagoda, crown lit gold
 {
@@ -458,6 +521,13 @@ scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
     prism(towers[1], [[sx - w, za], [sx + w, za], [sx + w, zb], [sx - w, zb]], GROUND_E + cut, GROUND_E + top - 10, [0.82, 0.86, 0.9], tileOf(1, 5), roofs, [0.3, 0.3, 0.32]);
   }
   prism(towers[1], [[sx - w, sz - D], [sx + w, sz - D], [sx + w, sz + D], [sx - w, sz + D]], GROUND_E + top - 10, GROUND_E + top, [0.82, 0.86, 0.9], tileOf(1, 9), roofs, [0.3, 0.3, 0.32]);
+  // blue LED lines up the two sharp edges, which sweep in toward the top
+  for (const s2 of [-1, 1]) {
+    const edge: V3[] = [];
+    for (let i = 0; i <= 20; i++) { const t = i / 20; edge.push([sx, GROUND_E + t * cut, sz + s2 * (D + 0.3)]); }
+    edge.push([sx, GROUND_E + top, sz + s2 * (D + 0.3)]);
+    tube(leds[1], edge, 0.45, [1, 1, 1], 6);
+  }
   // blue LED edges around the opening
   for (const x of [sx - w - 0.2, sx + w + 0.2]) {
     const pts: V3[] = [[x, GROUND_E + cut, sz - 24], [x, GROUND_E + top - 10, sz - 24], [x, GROUND_E + top - 10, sz + 24], [x, GROUND_E + cut, sz + 24], [x, GROUND_E + cut, sz - 24]];
@@ -465,6 +535,7 @@ scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
   }
 }
 
+const stCrown = new Soup();
 // Shanghai Tower: a rounded triangle that twists 120 degrees and tapers as it rises, with a notch up one corner
 {
   const [tx, tz] = [1425, 722];
@@ -485,7 +556,7 @@ scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
   };
   loft(towers[4], ring, (t) => GROUND_E - 0.5 + t * (HT - 50), 90, [0.85, 0.92, 0.98], tileOf(4, 7), false);
   // crown: the outer skin rises past the roof and narrows
-  loft(roofs, (t) => ring(1).map(([x, z]) => [tx + (x - tx) * (1 - 0.25 * t), tz + (z - tz) * (1 - 0.25 * t)] as [number, number]), (t) => GROUND_E + HT - 50 + t * 50, 6, [0.32, 0.36, 0.4]);
+  loft(stCrown, (t) => ring(1).map(([x, z]) => [tx + (x - tx) * (1 - 0.25 * t), tz + (z - tz) * (1 - 0.25 * t)] as [number, number]), (t) => GROUND_E + HT - 50 + t * 50, 6, [1, 1, 1]);
   // lit seam spiralling up the notch
   const seam: V3[] = [];
   for (let i = 0; i <= 80; i++) {
@@ -505,16 +576,25 @@ scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
   }
 }
 
-// convention center globes by the river
-for (const [gx, gz, gr] of [[560, -170, 25], [610, -150, 19]]) {
-  sphere(pearl, gx, GROUND_E + 30 + gr, gz, gr, [1, 1, 1], 36, 24, sphereTile);
-  prism(towers[2], rect(gx, gz, 70, 60), GROUND_E - 0.5, GROUND_E + 30, [0.6, 0.58, 0.55], tileOf(2), roofs, [0.15, 0.15, 0.15]);
+scene.add(stCrown.mesh(new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughness: 0.3, emissive: new THREE.Color(0.4, 0.28, 1.0), emissiveIntensity: 0.8, side: THREE.DoubleSide }), "shanghai-tower-crown"));
+// the convention center at the river's point: a long floodlit hall with an arcade, and two glass globes
+{
+  const hx = 700, hz = 12, hw = 46, hd = 120, hh = 28;
+  prism(towers[9], rect(hx, hz, hw, hd), GROUND_E - 0.5, GROUND_E + hh, [0.75, 0.73, 0.7], tileOf(9), roofs, [0.15, 0.15, 0.15]);
+  // arcade: bright arches along the river face
+  for (let z = hz - hd / 2 + 4; z < hz + hd / 2 - 4; z += 8) beam(arcade, [hx - hw / 2 - 0.3, GROUND_E + 1, z], [hx - hw / 2 - 0.3, GROUND_E + 9, z], 0.2, 3.4, [1, 1, 1], [-1, 0, 0]);
+  for (const [gx, gz, gr] of [[hx + 4, hz - 44, 13], [hx + 4, hz + 44, 10]] as [number, number, number][]) {
+    sphere(globesC, gx, GROUND_E + hh + gr * 0.9, gz, gr, [1, 1, 1], 40, 28, sphereTile);
+  }
 }
 
 for (let i = 0; i < facades.length; i++) scene.add(towers[i].mesh(facades[i].material, "towers-" + i));
+scene.add(arcade.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.85, 0.6), emissiveIntensity: 5 }), "convention-arcade"));
+scene.add(globesC.mesh(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.04, 0.06, 0.07), roughness: 0.06, metalness: 0.85, emissive: new THREE.Color(0.8, 0.95, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: 1.0 }), "convention-globes"));
+scene.add(crowns.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.7, side: THREE.DoubleSide }), "crowns"));
 scene.add(fins.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.6 }), "fins"));
 screenSoups.forEach((ss, i) => { if (ss.count) scene.add(ss.mesh(new THREE.MeshStandardMaterial({ color: 0x020202, roughness: 0.3, emissive: 0xffffff, emissiveMap: screenTexture(SCREENS[i][0], SCREENS[i][1], i), emissiveIntensity: 0.9 }), "screen-" + i)); });
-log("screens placed", 5 - screensLeft, "fin tris", fins.idx.length / 3);
+log("screens placed", 8 - screensLeft, "fin tris", fins.idx.length / 3);
 scene.add(roofs.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }), "roofs"));
 leds.forEach((s, i) => { if (s.count) scene.add(s.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(...ledColors[i]), emissiveIntensity: 3.5 }), "led-" + i)); });
 scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.82, 0.6), emissiveIntensity: 6 }), "bank-lights"));
@@ -540,7 +620,7 @@ scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emis
   const paneSoups = PANE.map(() => new Soup());
   const TRIM: RGB[] = [[1, 0.25, 0.6], [0.3, 0.6, 1], [1, 0.75, 0.4]];
   const deckLeds = TRIM.map(() => new Soup());
-  const BOATS: [number, number, number, number][] = [[260, -40, 58, 3], [190, 120, 44, 2], [380, 60, 64, 3], [160, -30, 34, 2]];
+  const BOATS: [number, number, number, number][] = [[330, -60, 46, 2], [395, 140, 52, 3], [300, 230, 34, 2]];
   for (const [bx, bz, L, decks] of BOATS) {
     const B = L * 0.19;
     const outlineAt = (inset: number, bow: number, stern = 0): [number, number][] => {
@@ -622,11 +702,11 @@ renderer.setSize(W, H);
 renderer.toneMapping = THREE.AgXToneMapping;
 document.body.appendChild(renderer.domElement);
 
-const cam = new PhysicalCamera(Number(params.get("fov") ?? 40), W / H, 0.1, 20000);
+const cam = new PhysicalCamera(Number(params.get("fov") ?? 38), W / H, 0.1, 20000);
 const camPos = new THREE.Vector3(WALL_X - Number(params.get("back") ?? 1.2), PROM_Y + 1.65, camZ);
 cam.position.copy(camPos);
 const bearing = (Number(params.get("bearing") ?? 103) * Math.PI) / 180;
-const pitch = (Number(params.get("pitch") ?? 4) * Math.PI) / 180;
+const pitch = (Number(params.get("pitch") ?? 12) * Math.PI) / 180;
 cam.lookAt(camPos.x + Math.sin(bearing) * 1000, camPos.y + Math.tan(pitch) * 1000, camPos.z - Math.cos(bearing) * 1000);
 cam.fStop = 5.6;
 cam.focusDistance = 900;
@@ -635,8 +715,8 @@ cam.updateMatrixWorld();
 
 const photo = new PhotoRenderer(renderer, {
   bounces: Number(params.get("bounces") ?? 4),
-  haze: Number(params.get("haze") ?? 1600), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 2.2),
-  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.12), bloom: Number(params.get("bloom") ?? 0.2), water: { level: 0, streak: Number(params.get("streak") ?? 0) },
+  haze: Number(params.get("haze") ?? 8000), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 2.2),
+  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.2), contrast: Number(params.get("con") ?? 0.35), punch: Number(params.get("punch") ?? 1.45), bloom: Number(params.get("bloom") ?? 0.3), water: { level: 0, streak: Number(params.get("streak") ?? 0.55) },
 });
 log("bvh", scene.children.length, "objects");
 photo.setScene(scene, cam);

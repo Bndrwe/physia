@@ -36,6 +36,16 @@ describe("city pieces", () => {
     expect(day.tileH).toBeGreaterThan(10);
   });
 
+  it("floodlights a curtain wall in clean floor stripes of the flood color", () => {
+    const S = 128;
+    const f = facade("glass", { seed: 4, lit: 0, flood: [1, 0.5, 0.1], floors: 8, bays: 8, size: S });
+    const d = (f.material.emissiveMap as THREE.DataTexture).image.data as Uint8Array;
+    // mean of one channel along a pixel row; each floor is 16 rows, the lit spandrel at its base
+    const row = (y: number, ch: number) => { let t = 0; for (let x = 0; x < S; x++) t += d[(y * S + x) * 4 + ch]; return t / S; };
+    expect(row(17, 0)).toBeGreaterThan(row(26, 0) * 3);
+    expect(row(17, 0)).toBeGreaterThan(row(17, 2) * 3);
+  });
+
   it("builds prisms with outward walls and a roof, whatever the winding", () => {
     for (const pts of [rect(0, 0, 10, 6, 0.3), rect(0, 0, 10, 6, 0.3).reverse()]) {
       const s = new UVSoup();
