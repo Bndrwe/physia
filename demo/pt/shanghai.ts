@@ -381,10 +381,19 @@ for (let i = 0; i < 6000 && placed.length < 240; i++) {
   }
   if (!capped && h > 160 && rnd() < 0.4) tube(roofs, [[sx, GROUND_E + h, sz], [sx, GROUND_E + h + 25 + rnd() * 30, sz]], (i) => (i === 0 ? 1.2 : 0.2), [0.5, 0.5, 0.52], 6, true);
   if (h > 120 && rnd() < 0.6) { const oc = Math.floor(rnd() * ledColors.length); if (Math.abs(Math.sin(x * 4.1 + z * 9.7)) < 0.6) outline(pts, GROUND_E + h - 0.4, oc); }
+  let crowned = false;
   if (!capped && h > 90 && rnd() < 0.35) {
     // crown: a smaller lit box on top
     const inner = shrink(pts, 0.6);
     prism(towers[fi], inner, GROUND_E + h, GROUND_E + h + 8 + rnd() * 14, tint, tileOf(fi), roofs, [0.12, 0.12, 0.12]);
+    crowned = true;
+  }
+  const hs = Math.abs(Math.sin(x * 7.31 + z * 3.17));
+  if (!capped && !crowned && h > 70 && hs < 0.6) {
+    // stepped setbacks: two narrower floors-worth of tower so the top isn't a bare flat box
+    const s1 = 4 + hs * 10, s2 = 3 + hs * 7;
+    prism(towers[fi], shrink(pts, 0.84), GROUND_E + h, GROUND_E + h + s1, tint, tileOf(fi), roofs, [0.12, 0.12, 0.12]);
+    prism(towers[fi], shrink(pts, 0.62), GROUND_E + h + s1, GROUND_E + h + s1 + s2, tint, tileOf(fi), roofs, [0.12, 0.12, 0.12]);
   }
 }
 // low riverside blocks between the river walk and the towers, mostly floodlit
