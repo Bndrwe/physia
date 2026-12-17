@@ -208,9 +208,11 @@ const facades: Facade[] = [
   // a few towers washed in color, magenta and electric blue
   facade("glass", { seed: 35, glass: [0.08, 0.06, 0.1], lit: 0.2, flood: [0.95, 0.2, 0.75] }),
   facade("glass", { seed: 37, glass: [0.06, 0.08, 0.12], lit: 0.2, flood: [0.15, 0.45, 1.0] }),
+  // 14: the World Financial Center's dark blue-grey glass, few lights on, a faint blue wash
+  facade("glass", { seed: 39, glass: [0.07, 0.09, 0.12], lit: 0.07, wash: [0.25, 0.45, 1.0] }),
 ];
 const FLOOD = Number(params.get("flood") ?? 0.6);
-facades.forEach((f, i) => { f.material.emissiveIntensity = Number(params.get("win") ?? 1.0) * (i === 0 || i === 5 || i >= 8 ? FLOOD : i === 4 ? 0.85 : 1); });
+facades.forEach((f, i) => { f.material.emissiveIntensity = Number(params.get("win") ?? 1.0) * (i === 0 || i === 5 || (i >= 8 && i < 14) ? FLOOD : i === 4 ? 0.85 : 1); });
 const towers = facades.map(() => new UVSoup());
 const roofs = new Soup();
 const tileOf = (fi: number, u = 0): { w: number; h: number; u: number } => ({ w: facades[fi].tileW, h: facades[fi].tileH, u });
@@ -532,6 +534,8 @@ scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
     prism(towers[5], chamfer(s), GROUND_E + y0, GROUND_E + y1, [0.5, 0.48, 0.45], tileOf(5, 13), roofs, [0.2, 0.2, 0.2]);
     prism(roofs, chamfer(s + 3), GROUND_E + y1 - 0.8, GROUND_E + y1 + 0.4, [0.35, 0.35, 0.37]);
     outline(chamfer(s + 3.2), GROUND_E + y1 + 0.2, 3, y0 >= 248 ? 0.45 : 0.3);
+    // the upper tiers glow solid gold under their floodlights, the pagoda crown you see from across the river
+    if (y0 >= 286) prism(goldCrowns, chamfer(s + 0.4), GROUND_E + y0 + 0.5, GROUND_E + y1 - 0.9, [1, 1, 1]);
   }
   loft(roofs, (t) => chamfer(18 * (1 - t) + 2), (t) => GROUND_E + 389 + t * 10, 3, [0.4, 0.4, 0.42]);
   tube(roofs, [[jx, GROUND_E + 399, jz], [jx, GROUND_E + 421, jz]], (i) => (i === 0 ? 1.6 : 0.25), [0.6, 0.6, 0.62], 8, true);
@@ -547,14 +551,14 @@ scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
     return [[sx, sz - D], [sx + w, sz], [sx, sz + D], [sx - w, sz]];
   };
   const top = 492, cut = 438;
-  loft(towers[1], ring, (t) => GROUND_E - 0.5 + t * cut, 40, [0.82, 0.86, 0.9], tileOf(1, 31));
+  loft(towers[14], ring, (t) => GROUND_E - 0.5 + t * cut, 40, [0.82, 0.86, 0.9], tileOf(14, 31));
   const w = D * (1 - 0.88 * f(1)) + 0.01;
   // prongs either side of the opening and the bridge over it
   for (const s of [-1, 1]) {
     const za = sz + s * D, zb = sz + s * 24;
-    prism(towers[1], [[sx - w, za], [sx + w, za], [sx + w, zb], [sx - w, zb]], GROUND_E + cut, GROUND_E + top - 10, [0.82, 0.86, 0.9], tileOf(1, 5), roofs, [0.3, 0.3, 0.32]);
+    prism(towers[14], [[sx - w, za], [sx + w, za], [sx + w, zb], [sx - w, zb]], GROUND_E + cut, GROUND_E + top - 10, [0.82, 0.86, 0.9], tileOf(14, 5), roofs, [0.3, 0.3, 0.32]);
   }
-  prism(towers[1], [[sx - w, sz - D], [sx + w, sz - D], [sx + w, sz + D], [sx - w, sz + D]], GROUND_E + top - 10, GROUND_E + top, [0.82, 0.86, 0.9], tileOf(1, 9), roofs, [0.3, 0.3, 0.32]);
+  prism(towers[14], [[sx - w, sz - D], [sx + w, sz - D], [sx + w, sz + D], [sx - w, sz + D]], GROUND_E + top - 10, GROUND_E + top, [0.82, 0.86, 0.9], tileOf(14, 9), roofs, [0.3, 0.3, 0.32]);
   // blue LED lines up the two sharp edges, which sweep in toward the top
   for (const s2 of [-1, 1]) {
     const edge: V3[] = [];
@@ -610,7 +614,7 @@ const stCrown = new Soup();
   }
 }
 
-scene.add(stCrown.mesh(new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughness: 0.3, emissive: new THREE.Color(0.4, 0.28, 1.0), emissiveIntensity: 0.8, side: THREE.DoubleSide }), "shanghai-tower-crown"));
+scene.add(stCrown.mesh(new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughness: 0.3, emissive: new THREE.Color(0.42, 0.1, 1.0), emissiveIntensity: 1.3, side: THREE.DoubleSide }), "shanghai-tower-crown"));
 // the convention center at the river's point: a long floodlit hall with an arcade, and two glass globes
 {
   const hx = 700, hz = 12, hw = 46, hd = 120, hh = 28;
@@ -625,7 +629,7 @@ scene.add(stCrown.mesh(new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughne
 for (let i = 0; i < facades.length; i++) scene.add(towers[i].mesh(facades[i].material, "towers-" + i));
 scene.add(arcade.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.85, 0.6), emissiveIntensity: 5 }), "convention-arcade"));
 scene.add(globesC.mesh(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.04, 0.06, 0.07), roughness: 0.06, metalness: 0.85, emissive: new THREE.Color(0.8, 0.95, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: 1.0 }), "convention-globes"));
-scene.add(goldCrowns.mesh(new THREE.MeshStandardMaterial({ color: 0x1a1206, roughness: 0.4, metalness: 0.6, emissive: new THREE.Color(1.0, 0.66, 0.26), emissiveIntensity: Number(params.get("gold") ?? 1.4), side: THREE.DoubleSide }), "gold-crowns"));
+scene.add(goldCrowns.mesh(new THREE.MeshStandardMaterial({ color: 0x1a1206, roughness: 0.4, metalness: 0.6, emissive: new THREE.Color(1.0, 0.55, 0.14), emissiveIntensity: Number(params.get("gold") ?? 1.1), side: THREE.DoubleSide }), "gold-crowns"));
 scene.add(crowns.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.7, side: THREE.DoubleSide }), "crowns"));
 scene.add(fins.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.6 }), "fins"));
 screenSoups.forEach((ss, i) => { if (ss.count) scene.add(ss.mesh(new THREE.MeshStandardMaterial({ color: 0x020202, roughness: 0.3, emissive: 0xffffff, emissiveMap: screenTexture(SCREENS[i][0], SCREENS[i][1], i), emissiveIntensity: 0.9 }), "screen-" + i)); });
