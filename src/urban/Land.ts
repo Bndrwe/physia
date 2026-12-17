@@ -36,6 +36,11 @@ export interface LandOptions {
   wind?: number;
   /** Mirror reflections on the water. Default true. */
   reflections?: boolean;
+  /**
+   * A finely meshed square where the camera stands, so the ground holds up at eye level:
+   * centre [x, z], size in metres (default 300) and cell size in metres (default 1).
+   */
+  detail?: { center: [number, number]; size?: number; cell?: number };
 }
 
 type UrbanFn = (x: number, z: number) => number;
@@ -140,7 +145,11 @@ vec3 landAlbedo() {
 
 export class Land implements Buildable, Ground {
   readonly order = 0;
-  readonly options: Required<Omit<LandOptions, "height" | "streets" | "sea">> & { sea: number | false; streets: Required<StreetGrid> };
+  readonly options: Required<Omit<LandOptions, "height" | "streets" | "sea" | "detail">> & {
+    sea: number | false;
+    streets: Required<StreetGrid>;
+    detail?: LandOptions["detail"];
+  };
   private fn: (x: number, z: number) => number;
   private urban: UrbanFn[] = [];
   private grid: Float32Array | null = null;
@@ -157,6 +166,7 @@ export class Land implements Buildable, Ground {
       dryness: opts.dryness ?? 0.5,
       wind: opts.wind ?? 0.3,
       reflections: opts.reflections ?? true,
+      detail: opts.detail,
     };
     this.fn = opts.height ?? (() => 3);
   }
@@ -171,6 +181,7 @@ export class Land implements Buildable, Ground {
   }
 
   heightAt(x: number, z: number): number {
+    if (this.inDetail(x, z)) return this.fn(x, z);
     const g = this.grid;
     const h = this.halfSize;
     if (!g || Math.abs(x) > h || Math.abs(z) > h) return this.fn(x, z);
@@ -183,8 +194,15 @@ export class Land implements Buildable, Ground {
     return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
   }
 
+  private inDetail(x: number, z: number): boolean {
+    const d = this.options.detail;
+    if (!d) return false;
+    const h = (d.size ?? 300) / 2;
+    return Math.abs(x - d.center[0]) < h && Math.abs(z - d.center[1]) < h;
+  }
+
   normalAt(x: number, z: number, target = new THREE.Vector3()): THREE.Vector3 {
-    const e = 2;
+    const e = this.inDetail(x, z) ? 0.5 : 2;
     const dx = this.heightAt(x + e, z) - this.heightAt(x - e, z);
     const dz = this.heightAt(x, z + e) - this.heightAt(x, z - e);
     return target.set(-dx, 2 * e, -dz).normalize();
@@ -239,6 +257,23 @@ export class Land implements Buildable, Ground {
     inner.receiveShadow = true;
     inner.name = "physia.land.detail";
     group.add(inner);
+    if (o.detail) {
+      // the fine patch sits on top; the coarse mesh under it drops away so it cannot poke through
+      const d = o.detail;
+      const size = d.size ?? 300;
+      const r = Math.max(8, Math.round(size / (d.cell ?? 1)));
+      const geo = this.gridGeometry(r, size, 0, d.center);
+      const patch = new THREE.Mesh(geo, mat);
+      patch.receiveShadow = true;
+      patch.name = "physia.land.near";
+      group.add(patch);
+      const p = inner.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const h = size / 2 - o.size / res;
+      for (let i = 0; i < p.count; i++) {
+        if (Math.abs(p.getX(i) - d.center[0]) < h && Math.abs(p.getZ(i) - d.center[1]) < h) p.setY(i, p.getY(i) - 6);
+      }
+      p.needsUpdate = true;
+    }
     const far = new THREE.Mesh(this.gridGeometry(128, o.size * 30, o.size), mat);
     far.name = "physia.land.far";
     group.add(far);
@@ -278,11 +313,11 @@ export class Land implements Buildable, Ground {
   }
 
   /** Square grid of `res` cells over `extent`, with a hole of `hole` metres in the middle. */
-  private gridGeometry(res: number, extent: number, hole: number): THREE.BufferGeometry {
+  private gridGeometry(res: number, extent: number, hole: number, center: [number, number] = [0, 0]): THREE.BufferGeometry {
     const n = res + 1;
     const pos = new Float32Array(n * n * 3);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      let x = (i / res - 0.5) * extent, z = (j / res - 0.5) * extent;
+      let x = (i / res - 0.5) * extent + center[0], z = (j / res - 0.5) * extent + center[1];
       if (hole > 0) {
         // pack the inner ring of the far grid onto the detailed square's edge so they meet
         const h = hole / 2;

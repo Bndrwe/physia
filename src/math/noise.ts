@@ -148,3 +148,16 @@ export const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Friendly seeded noise for scene code (heightfields, placement). Inputs are in your own units. */
+export function noise(seed: string | number = 1) {
+  const n = createNoise(seed);
+  return {
+    /** Smooth gradient noise, roughly [-1, 1]. */
+    value: (x: number, z: number) => n.noise2(x, z),
+    /** Rolling fractal noise, roughly [-1, 1]. */
+    fbm: (x: number, z: number, octaves = 5) => fbm2(n, x, z, octaves),
+    /** Sharp-crested ridges, [0, 1]. */
+    ridged: (x: number, z: number, octaves = 6) => ridged2(n, x, z, octaves),
+  };
+}

@@ -40,6 +40,11 @@ export interface BuildContext {
   onFrame(cb: (time: number, dt: number) => void): void;
   /** Shared uniforms for custom shaders that want the same haze (use FOG_PARS). */
   atmosphereUniforms: AtmosphereUniforms;
+  /**
+   * True where something solid would clip the camera: within `pad` metres of anywhere
+   * the camera goes during its shot, or in the line of sight just in front of it.
+   */
+  keepClear(x: number, z: number, pad: number): boolean;
   /** Patches a material so it receives Physia's atmosphere (aerial perspective fog). */
   atmospheric<M extends THREE.Material>(material: M): M;
 }

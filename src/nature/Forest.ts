@@ -191,7 +191,7 @@ export class Forest implements Buildable {
         const hScale = rnd.range(0.65, 1.25) * (0.75 + 0.25 * cluster);
         const tint = baseTint.clone().setRGB(rnd.range(0.85, 1.12), rnd.range(0.88, 1.1), rnd.range(0.8, 1.05));
         // keep the opening shot clear: nothing on the camera or between it and its subject
-        if (shotBlocked(x, z)) continue;
+        if (shotBlocked(x, z) || ctx.keepClear(x, z, 22 * hScale)) continue;
         out.push({ x, y: y - 0.2, z, scale: hScale, rot: rnd.range(0, Math.PI * 2), variant: rnd.int(0, VARIANTS - 1), tint });
       }
     }
@@ -244,12 +244,20 @@ function makeFoliageMaterial(tex: THREE.Texture, color: THREE.ColorRepresentatio
         `#ifdef USE_MAP
           vec4 sampledDiffuseColor = texture2D(map, vMapUv);
           // keep coverage when mip levels average the needles away (distant trees stay full)
-          vec2 tdx = dFdx(vMapUv * vec2(256.0, 128.0));
-          vec2 tdy = dFdy(vMapUv * vec2(256.0, 128.0));
+          vec2 tdx = dFdx(vMapUv * vec2(1024.0, 512.0));
+          vec2 tdy = dFdy(vMapUv * vec2(1024.0, 512.0));
           float mipLevel = max(0.0, 0.5 * log2(max(dot(tdx, tdx), dot(tdy, tdy))));
           diffuseColor.a *= sampledDiffuseColor.a * (1.0 + mipLevel * 0.45);
           diffuseColor.rgb *= mix(0.55, 1.35, sampledDiffuseColor.r);
-        #endif`,
+        #endif
+        // needles shade each other: break the flat card colour into small dark and light tufts
+        diffuseColor.rgb *= 0.62 + 0.45 * smoothstep(-0.5, 0.6, px_noise(vec3(vMapUv * vec2(9.0, 5.0), vColor.g * 31.0)));`,
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+        // a crown is a rough cone, not a stack of flat cards: lean shading normals upward
+        normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.45));`,
       )
       .replace(
         "#include <opaque_fragment>",

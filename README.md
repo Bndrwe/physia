@@ -72,8 +72,9 @@ Placement (on the shape you add): `material(m)`, `at(x, y, z)`, `onGround(x, z, 
 | `Nature.forest()` | `species` (`pine`, `spruce`, `fir`), `density`, `height`, `area`, `treeLine`, `maxSlope`, `color`, `seed` |
 | `Nature.lake()` | `center`, `radius`, `depth`, `reflections`, `clarity`, `wind`, `color` |
 | `Nature.rocks()` | `count`, `size`, `area`, `material`, `seed` |
+| `Nature.grass()` | `area` `[x, z, radius]`, `focus`, `kind` (`dry`, `green`, `meadow`), `height`, `density`, `wind`, `avoid`, `max`, `seed` |
 
-Terrain is a heightfield shaped by droplet hydraulic erosion and thermal erosion, with a far horizon of larger ranges. Forests only grow where slope, altitude and water allow. Lakes carve their own basin.
+Terrain is a heightfield shaped by droplet hydraulic erosion and thermal erosion, with a far horizon of larger ranges. Forests only grow where slope, altitude and water allow. Lakes carve their own basin. Grass is real blade geometry, densest where the camera stands: blades clump into tussocks, lean, pale toward their tips, darken at the base, glow when the sun is behind them and sway in travelling gusts. Trees, rocks and buildings keep clear of the whole camera path, so a moving shot never passes through anything.
 
 ## Cities
 
@@ -96,6 +97,10 @@ scene.atmosphere({ time: "dusk", fog: 0.07 });
 | `Urban.row()` | `from`, `to`, `depth`, `height`, `style`, `colors`, `floodlit` |
 | `Urban.bridge()` | `from`, `to`, `deck`, `towerHeight`, `towers`, `width`, `color` |
 | `Urban.mast()` | `position`, `height`, `pods`, `color`, `glow` |
+| `Urban.promenade()` | `path`, `width`, `side`, `level`, `wet` (0 dry to 1 puddles), `lamps`, `wall`, `color` |
+| `Urban.boat()` | `path`, `speed`, `length`, `offset`, `color`, `lights` |
+
+`Urban.land({ detail: { center, size, cell } })` adds a 1 m ground mesh around where you stand, so the exact height function holds at your feet. A rain wet promenade mirrors the skyline and its lamps through a real planar reflection; damp stone gives a soft smear, puddles a sharp one.
 
 Land is a heightfield you describe with a function, with sea, streets, street lights and traffic drawn in its shader. Cities fill the street grid with lots and buildings, taller towards `downtown`. Facades are procedural: glass curtain walls, offices, flats or stone, with floors, mullions and rooms whose lights come on at dusk. Everything lights itself from the same sky, so the same scene works at noon or at night.
 
@@ -122,6 +127,39 @@ scene.heightAt(x, z); // terrain height under a point
 ```
 
 `focalLength` is in millimetres on a full frame sensor. `aboveGround` treats the y values as heights above the terrain.
+
+A shot is a camera move written as a function of time, so it is part of the scene like the waves and boats:
+
+```ts
+scene.shot((t) => {
+  const x = 128 - 0.45 * t, z = -16 + 0.1 * t;               // a slow walk
+  return { position: [x, scene.heightAt(x, z) + 1.65, z], target: [-200, 6, 34], focalLength: 26 };
+});
+```
+
+Real photos are taken where a person stands, at eye height, with something close in front of the lens. Scenes read far more real that way than from a drone's view.
+
+## Film quality frames
+
+```ts
+new Scene({ cinema: { fStop: 5.6 } });
+scene.capture(2.0, { samples: 16 });   // the finished frame for t = 2 s is on the canvas
+```
+
+`capture(time)` renders one finished frame from many sub-frames, like an offline renderer. Each sub-frame moves the sample point inside the pixel (anti-aliasing), the start point on the lens aperture (thin lens depth of field, focused on the camera target or `focus` metres) and the moment inside the shutter (motion blur from the real path of everything that moves). Sub-frames are averaged in linear HDR before bloom and tone mapping. Options: `samples` (default 16), `shutter` (fraction of a frame, default 0.5), `fps` (24), `fStop`, `focus`. Everything is driven by one deterministic time, so a frame renders the same on every run and a sequence can be rendered frame by frame offline. Screen-space sun shafts fan out from the sun when it is in or near the frame.
+
+## Sound
+
+```ts
+import { Sound } from "physia";
+const { left, right, sampleRate } = Sound.synthesize({
+  duration: 3, listener: (t) => shotAt(t), wind: 0.7, rustle: 0.9, rain: 0.3, water: 0.5, city: 0.4, birds: 0.5,
+  sources: [{ kind: "engine", at: (t) => boatAt(t) }],
+});
+const wav = Sound.toWav(left, right, sampleRate);
+```
+
+Sound is synthesized from the scene, with no recordings: wind is filtered noise whose loudness follows the same gusts that bend the grass at the listener, rain is thousands of tiny drop transients, water laps in slow swells, and moving sources are attenuated and panned from where they are relative to the camera at every moment.
 
 ## Hardware adaptive quality
 
@@ -157,8 +195,9 @@ Honest notes on where this preview falls short:
 
 - WebGL only through three.js. The WebGPU backend, Rust/WASM compiler and worker based generation in the roadmap are not started.
 - Generation runs on the main thread. The valley takes a few seconds to build on a laptop.
-- Close up ground reads as a smooth surface. There is no grass geometry yet, and trees seen from a few metres look like layered cards.
-- Only conifers. No broadleaf trees, shrubs or rivers, and no animation beyond clouds and water.
+- Trees seen from a few metres still look like layered cards, so the demo shots keep them back.
+- Only conifers and grass. No broadleaf trees, shrubs or rivers.
+- No WebGPU here: film quality frames use the WebGL path, a few minutes per 1080p frame in software rendering.
 - Buildings are lofted shells with shader facades. There are no interiors, balconies or street furniture yet, and city streets read as a grid of lights rather than modelled roads with cars.
 - `onGround` uses the shape's unrotated bounds, so a heavily rotated shape may sit slightly high or low.
 - The `ambientOcclusion` quality flag is reserved; there is no AO pass yet (cavity shading in materials covers some of it).
@@ -169,7 +208,7 @@ Honest notes on where this preview falls short:
 1. Core scene API and three.js integration (this release)
 2. Procedural geometry: SDF operations (started here)
 3. Procedural PBR materials (started here)
-4. Nature: more biomes, grass, broadleaf trees, rivers, weather
+4. Nature: more biomes, broadleaf trees, shrubs, rivers, weather (grass started here)
 5. Graphics compiler: one definition to many levels of detail, workers
 6. WebGPU backend with WGSL / TSL
 7. Rust and WASM for heavy generation

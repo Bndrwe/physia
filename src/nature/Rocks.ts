@@ -69,6 +69,7 @@ export class Rocks implements Buildable {
       for (const w of water) if (y < w.level - 0.8) p = 0;
       if (rnd.float() > p) continue;
       const s = size * Math.pow(rnd.range(0.25, 1), 1.6) * 1.6;
+      if (ctx.keepClear(x, z, s + 1.2)) continue;
       e.set(rnd.range(-0.4, 0.4), rnd.range(0, Math.PI * 2), rnd.range(-0.4, 0.4));
       q.setFromEuler(e);
       mtx.compose(new THREE.Vector3(x, y - s * 0.22, z), q, new THREE.Vector3(s, s * rnd.range(0.7, 1), s));

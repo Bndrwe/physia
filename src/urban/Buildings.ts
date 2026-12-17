@@ -184,6 +184,7 @@ export class City implements Buildable {
         const w = lot * lrng.range(0.7, 0.94), d = lot * lrng.range(0.7, 0.94);
         if (reservedAt(ctx, x, z, Math.max(w, d) * 0.7)) continue;
         if (o.avoid.some(([ax, az, ar]) => Math.hypot(x - ax, z - az) < ar)) continue;
+        if (ctx.keepClear(x, z, Math.max(w, d) * 0.75 + 3)) continue;
         const gnd = groundUnder(ctx, x, z, Math.max(w, d) * 0.5);
         if (gnd.min < sea + 1.2) continue;
         if (gnd.max - gnd.min > o.maxSlope) continue;

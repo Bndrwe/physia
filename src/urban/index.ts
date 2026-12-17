@@ -1,6 +1,8 @@
 import { Land, type LandOptions } from "./Land";
 import { City, Tower, Row, type CityOptions, type TowerOptions, type RowOptions } from "./Buildings";
 import { Bridge, Mast, type BridgeOptions, type MastOptions } from "./Structures";
+import { Promenade, type PromenadeOptions } from "./Promenade";
+import { Boat, type BoatOptions } from "./Boat";
 
 /** Cities and structures. Each function returns something you can pass to scene.add(). */
 export const Urban = {
@@ -16,7 +18,11 @@ export const Urban = {
   bridge: (options: BridgeOptions) => new Bridge(options),
   /** A broadcast tower with observation spheres. */
   mast: (options?: MastOptions) => new Mast(options),
+  /** A waterfront walk to stand on: granite paving (rain wet if you like), parapet and lamps. */
+  promenade: (options: PromenadeOptions) => new Promenade(options),
+  /** A lit river cruise boat travelling a route through scene time. */
+  boat: (options: BoatOptions) => new Boat(options),
 };
 
-export { Land, City, Tower, Row, Bridge, Mast };
-export type { LandOptions, CityOptions, TowerOptions, RowOptions, BridgeOptions, MastOptions };
+export { Land, City, Tower, Row, Bridge, Mast, Promenade, Boat };
+export type { LandOptions, CityOptions, TowerOptions, RowOptions, BridgeOptions, MastOptions, PromenadeOptions, BoatOptions };

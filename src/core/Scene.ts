@@ -14,6 +14,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Atmosphere, type AtmosphereOptions } from "../atmosphere/Atmosphere";
 import { patchMaterialWithAtmosphere } from "../atmosphere/fog";
 import { Pipeline, type LensOptions } from "../render/Pipeline";
+import { subFrames, apertureRadius, type CinemaOptions } from "../render/Cinema";
 import { Random } from "../math/random";
 import {
   AdaptiveController,
@@ -53,6 +54,8 @@ export interface SceneOptions {
   lens?: LensOptions;
   /** Half width (m) of the area that receives sharp sun shadows. Default 150. */
   shadowArea?: number;
+  /** Defaults for capture(): sub-frames, shutter, aperture and focus. */
+  cinema?: CinemaOptions;
   /** Keep the drawing buffer so canvas.toDataURL works (screenshots). Default false. */
   preserveDrawingBuffer?: boolean;
 }
@@ -82,6 +85,7 @@ export class Scene {
   private controller: AdaptiveController | null = null;
   private controls: OrbitControls | null = null;
   private frameCallbacks: ((time: number, dt: number) => void)[] = [];
+  private shotFn: ((time: number) => CameraOptions) | null = null;
   private running = false;
   private rafId = 0;
   private lastFrame = 0;
@@ -147,8 +151,20 @@ export class Scene {
     this.camera.updateProjectionMatrix();
     if (this.controls) {
       this.controls.target.copy(this.target);
-      this.controls.update();
+      // orbit limits (no looking up from below the target) must not bend a scripted shot
+      if (!this.shotFn) this.controls.update();
     }
+    return this;
+  }
+
+  /**
+   * Drives the camera from scene time, so a camera move is part of the scene like waves and
+   * traffic: captures are repeatable and motion blur follows the real path of the lens.
+   *
+   *   scene.shot((t) => ({ position: [x0 + 2 * t, 1.7, z], target: [0, 20, 0], focalLength: 35 }))
+   */
+  shot(fn: ((time: number) => CameraOptions) | null): this {
+    this.shotFn = fn;
     return this;
   }
 
@@ -253,6 +269,28 @@ export class Scene {
     const t0 = performance.now();
     const renderer = this.renderer!;
     const atmos = this.atmos;
+    if (this.shotFn) this.view(this.shotFn(0));
+    // where the camera will be: the first 20 s of the shot, or the opening view
+    let path: { x: number; z: number; ax: number; az: number }[] | null = null;
+    const cameraPath = () => {
+      if (path) return path;
+      const views = this.shotFn ? Array.from({ length: 41 }, (_, i) => this.shotFn!(i * 0.5)) : [this.lastView];
+      path = views.map((v) => {
+        const p = v.position ?? [0, 0, 0], t = v.target ?? [0, 0, 0];
+        const ax = t[0] - p[0], az = t[2] - p[2], l = Math.hypot(ax, az) || 1;
+        return { x: p[0], z: p[2], ax: ax / l, az: az / l };
+      });
+      return path;
+    };
+    const keepClear = (x: number, z: number, pad: number) => {
+      for (const c of cameraPath()) {
+        const dx = x - c.x, dz = z - c.z;
+        if (dx * dx + dz * dz < pad * pad) return true;
+        const along = dx * c.ax + dz * c.az;
+        if (along > 0 && along < 12 && Math.abs(dx * c.az - dz * c.ax) < pad * 0.6) return true;
+      }
+      return false;
+    };
     const ctx: BuildContext = {
       quality: this.quality,
       random: this.random,
@@ -264,6 +302,7 @@ export class Scene {
       water: [],
       atmosphereUniforms: atmos.uniforms,
       onFrame: (cb) => this.frameCallbacks.push(cb),
+      keepClear,
       atmospheric: (m) => {
         patchMaterialWithAtmosphere(m, atmos.uniforms);
         return m;
@@ -334,15 +373,97 @@ export class Scene {
     this.pipeline?.setSize(width, height, this.renderer.getPixelRatio());
   }
 
+  /** Puts the world (camera move, sky, water, traffic) at a moment in time. */
+  private setTime(time: number, dt: number): void {
+    this.time = time;
+    if (this.shotFn) this.view(this.shotFn(time));
+    else this.controls?.update();
+    this.atmos.update(time, this.camera);
+    for (const cb of this.frameCallbacks) cb(time, dt);
+  }
+
   /** Renders one frame at a given time in seconds (deterministic, for capture). */
   renderFrame(time: number, dt = 1 / 60): void {
     if (!this.renderer || !this.pipeline) return;
-    this.time = time;
-    this.controls?.update();
-    this.atmos.update(time, this.camera);
-    for (const cb of this.frameCallbacks) cb(time, dt);
+    this.setTime(time, dt);
     this.updateShadowFocus();
+    this.updateShafts();
     this.pipeline.render(time, dt);
+  }
+
+  /**
+   * Renders one finished film frame at a time in seconds: many sub-frames averaged for clean
+   * edges, motion blur over the shutter and depth of field from a real aperture.
+   *
+   *   scene.capture(2.5, { samples: 32, fStop: 4, shutter: 0.5 })
+   */
+  capture(time: number, options: CinemaOptions = {}): void {
+    const renderer = this.renderer;
+    if (!renderer || !this.pipeline) return;
+    const o: CinemaOptions = { samples: 16, shutter: 0.5, fps: 24, ...this.options.cinema, ...options };
+    const frames = subFrames(o);
+    const dt = 1 / (o.fps ?? 24);
+    this.setTime(time, dt);
+    this.updateShadowFocus();
+    this.updateShafts();
+    const cam = this.camera;
+    const basePos = cam.position.clone();
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const moving = (o.shutter ?? 0) > 0;
+    const right = new THREE.Vector3();
+    const up = new THREE.Vector3();
+    const shadowAuto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    this.pipeline.renderAccumulated(
+      renderer,
+      frames.length,
+      (i) => {
+        const f = frames[i];
+        // the sun barely moves inside a shutter interval, so the first sub-frame's shadow map is kept
+        if (moving && f.dt !== 0) this.setTime(time + f.dt, dt);
+        if (!this.shotFn) cam.position.copy(basePos);
+        else if (!moving) this.view(this.shotFn(time));
+        const focus = o.focus ?? Math.max(0.5, cam.position.distanceTo(this.target));
+        const r = apertureRadius(cam.getFocalLength(), o.fStop);
+        cam.updateMatrixWorld();
+        right.setFromMatrixColumn(cam.matrixWorld, 0);
+        up.setFromMatrixColumn(cam.matrixWorld, 1);
+        const ox = f.lens[0] * r;
+        const oy = f.lens[1] * r;
+        cam.position.addScaledVector(right, ox).addScaledVector(up, oy);
+        // shift the frustum so the focus plane stays put while the lens point moves (thin lens)
+        const fpx = size.y / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+        cam.setViewOffset(size.x, size.y, f.jitter[0] - (ox * fpx) / focus, f.jitter[1] + (oy * fpx) / focus, size.x, size.y);
+        cam.updateMatrixWorld();
+        if (i === 1) renderer.shadowMap.needsUpdate = false;
+      },
+      time,
+    );
+    cam.clearViewOffset();
+    if (this.shotFn) this.view(this.shotFn(time));
+    else cam.position.copy(basePos);
+    this.setTime(time, dt);
+    renderer.shadowMap.autoUpdate = shadowAuto;
+  }
+
+  /** Places the sun-shaft source where the sun sits on screen and fades it out of view. */
+  private updateShafts(): void {
+    if (!this.pipeline) return;
+    const pass = this.pipeline.shafts;
+    const strength = this.options.lens?.shafts ?? 0.35;
+    const u = this.atmos.uniforms;
+    const dir = this.atmos.sunDirection;
+    const p = this.camera.position.clone().addScaledVector(dir, 5000).project(this.camera);
+    const ahead = this.camera.getWorldDirection(new THREE.Vector3()).dot(dir) > 0;
+    const edge = Math.max(Math.abs(p.x), Math.abs(p.y));
+    const day = THREE.MathUtils.smoothstep(dir.y, -0.02, 0.06) * (1 - u.uPxNight.value);
+    const vis = ahead ? day * THREE.MathUtils.clamp(1.6 - edge, 0, 1) : 0;
+    pass.enabled = strength > 0 && vis > 0.001;
+    pass.uniforms.uSun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
+    pass.uniforms.uVisible.value = vis;
+    pass.uniforms.uStrength.value = strength;
+    pass.uniforms.uThreshold.value = Math.max(1e-4, u.uPxEmit.value * 1.5);
   }
 
   start(): this {

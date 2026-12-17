@@ -84,7 +84,8 @@ export function rasterNeedleSpray(width = 256, height = 128, seed: string | numb
 }
 
 export function needleTexture(seed: string | number = "needles"): THREE.DataTexture {
-  const w = 256, h = 128;
+  // fine enough that needles stay crisp on a tree a few metres from the camera
+  const w = 1024, h = 512;
   const tex = new THREE.DataTexture(rasterNeedleSpray(w, h, seed), w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;

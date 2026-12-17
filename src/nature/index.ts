@@ -2,6 +2,7 @@ import { Terrain, type TerrainOptions } from "./Terrain";
 import { Forest, type ForestOptions } from "./Forest";
 import { Lake, type LakeOptions } from "./Lake";
 import { Rocks, type RocksOptions } from "./Rocks";
+import { Grass, type GrassOptions } from "./Grass";
 
 /** Natural environments. Each function returns something you can pass to scene.add(). */
 export const Nature = {
@@ -13,7 +14,9 @@ export const Nature = {
   lake: (options?: LakeOptions) => new Lake(options),
   /** Weathered boulders. */
   rocks: (options?: RocksOptions) => new Rocks(options),
+  /** Real grass blades for the ground near the camera, swaying in the wind. */
+  grass: (options: GrassOptions) => new Grass(options),
 };
 
-export { Terrain, Forest, Lake, Rocks };
-export type { TerrainOptions, ForestOptions, LakeOptions, RocksOptions };
+export { Terrain, Forest, Lake, Rocks, Grass };
+export type { TerrainOptions, ForestOptions, LakeOptions, RocksOptions, GrassOptions };

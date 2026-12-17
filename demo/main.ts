@@ -13,6 +13,7 @@ const scene = (scenes[name] ?? valley)("#app", quality, time && !isNaN(Number(ti
 (window as any).physia = scene;
 const vec = (k: string) => params.get(k)?.split(",").map(Number) as [number, number, number] | undefined;
 if (params.has("cam")) {
+  scene.shot(null);
   // y values below -500 mean "this many metres above the ground" (capture helper)
   const fix = (v?: [number, number, number]) => v && (v[1] < -500 ? [v[0], scene.heightAt(v[0], v[2]) + (-v[1] - 1000), v[2]] : v) as [number, number, number];
   scene.view({ position: fix(vec("cam")), target: fix(vec("look")), fov: params.has("fov") ? Number(params.get("fov")) : undefined });

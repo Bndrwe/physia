@@ -68,6 +68,7 @@ export class Bridge implements Buildable {
     const steel = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.75, metalness: 0, name: "physia.bridge.paint" });
     const towerMat = glowMaterial(ctx, paint, new THREE.Color(1, 0.45, 0.25), 0.9, { roughness: 0.75, metalness: 0 });
     const road = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.85 });
+    const flute = new THREE.MeshStandardMaterial({ color: paint.clone().multiplyScalar(0.42), roughness: 0.8, name: "physia.bridge.flute" });
     const concrete = new THREE.MeshStandardMaterial({ color: 0x8e8a83, roughness: 0.9 });
     const W = o.width;
     const deckY = sea + o.deck;
@@ -112,6 +113,19 @@ export class Bridge implements Buildable {
           leg.rotation.y = yaw;
           leg.castShadow = leg.receiveShadow = true;
           group.add(leg);
+          // recessed vertical fluting on every face, the towers' strongest detail up close
+          for (const off of [-0.27, 0.27]) {
+            const f = new THREE.Mesh(new THREE.BoxGeometry(16 * s + 0.3, h * 0.9, 0.9 * s), flute);
+            f.position.copy(at(t, side * (W / 2 + 4) + off * 10 * s, y + h / 2));
+            f.rotation.y = yaw;
+            group.add(f);
+          }
+          for (const off of [-0.3, 0, 0.3]) {
+            const f = new THREE.Mesh(new THREE.BoxGeometry(1.1 * s, h * 0.9, 10 * s + 0.3), flute);
+            f.position.copy(at(t + (off * 16 * s) / len, side * (W / 2 + 4), y + h / 2));
+            f.rotation.y = yaw;
+            group.add(f);
+          }
           y += h;
         }
         group.add(beacon(ctx, at(t, side * (W / 2 + 4), topY + 2).x, topY + 2, at(t, side * (W / 2 + 4), 0).z, 1.4));
