@@ -71,14 +71,16 @@ function rippleNormals(size: number, rx: number, rz: number): THREE.DataTexture 
   const hs = new Float32Array(size * size);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const u = (i / size) * Math.PI * 2, v = (j / size) * Math.PI * 2;
-    hs[j * size + i] = rn.noise3(Math.cos(u) * 2, Math.sin(u) * 2, Math.cos(v) * 6) * 0.5
-      + rn.noise3(Math.cos(u) * 6 + 3, Math.sin(u) * 6, Math.sin(v) * 14) * 0.32
-      + rn.noise3(Math.cos(u) * 14, Math.sin(u) * 14 + 7, Math.cos(v) * 30) * 0.18;
+    // wind ripples: crests run across the view (texture v), so slopes vary mostly toward the viewer;
+    // that keeps each reflection in its own vertical column, broken into dashes
+    hs[j * size + i] = rn.noise3(Math.cos(u) * 3, Math.sin(u) * 3, Math.cos(v) * 1.5) * 0.5
+      + rn.noise3(Math.cos(u) * 8 + 3, Math.sin(u) * 8, Math.sin(v) * 3) * 0.32
+      + rn.noise3(Math.cos(u) * 20, Math.sin(u) * 20 + 7, Math.cos(v) * 6) * 0.18;
   }
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const dx = hs[j * size + ((i + 1) % size)] - hs[j * size + ((i - 1 + size) % size)];
     const dy = hs[((j + 1) % size) * size + i] - hs[((j - 1 + size) % size) * size + i];
-    const nx = -dx * 1.6, ny = -dy * 1.6, l = Math.hypot(nx, ny, 1);
+    const nx = -dx * 1.6, ny = -dy * 0.35, l = Math.hypot(nx, ny, 1);
     const k = (j * size + i) * 4;
     data[k] = (nx / l * 0.5 + 0.5) * 255; data[k + 1] = (ny / l * 0.5 + 0.5) * 255; data[k + 2] = (1 / l * 0.5 + 0.5) * 255; data[k + 3] = 255;
   }
@@ -91,9 +93,9 @@ function rippleNormals(size: number, rx: number, rz: number): THREE.DataTexture 
 const river = new THREE.Mesh(
   new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2),
   new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0.03, 0.027, 0.016), roughness: Number(params.get("wr") ?? 0.16), ior: 1.333,
+    color: new THREE.Color(0.03, 0.027, 0.016), roughness: Number(params.get("wr") ?? 0.035), ior: 1.333,
     // ripples run across the view (along the river), which stretches reflections into vertical streaks
-    normalMap: rippleNormals(256, 2400, 500), normalScale: new THREE.Vector2(0.4, 0.4),
+    normalMap: rippleNormals(512, 800, 300), normalScale: new THREE.Vector2(Number(params.get("ns") ?? 0.35), Number(params.get("ns") ?? 0.35)),
   }),
 );
 scene.add(river);
@@ -224,13 +226,81 @@ function free(x: number, z: number, r: number): boolean {
   for (const [kx, kz, kr] of KEEP_OUT) if (Math.hypot(x - kx, z - kz) < kr + r) return false;
   return true;
 }
+// building-size LED screens, a Lujiazui signature: each a soft two-color gradient behind an LED grid
+function screenTexture(a: RGB, b: RGB, seed: number): THREE.DataTexture {
+  const W2 = 48, H2 = 96, d = new Uint8Array(W2 * H2 * 4);
+  const sn = createNoise("screen" + seed);
+  for (let j = 0; j < H2; j++) for (let i = 0; i < W2; i++) {
+    const t = Math.min(1, Math.max(0, j / H2 + 0.25 * sn.noise2(i / 20, j / 30)));
+    const grid = i % 3 === 0 || j % 3 === 0 ? 0.55 : 1;
+    const k = (j * W2 + i) * 4;
+    for (let c = 0; c < 3; c++) d[k + c] = Math.min(255, (a[c] * (1 - t) + b[c] * t) * grid * 255);
+    d[k + 3] = 255;
+  }
+  const tx = new THREE.DataTexture(d, W2, H2, THREE.RGBAFormat);
+  tx.colorSpace = THREE.SRGBColorSpace; tx.magFilter = THREE.LinearFilter; tx.needsUpdate = true;
+  return tx;
+}
+const SCREENS: [RGB, RGB][] = [[[0.9, 0.2, 0.6], [0.2, 0.3, 1.0]], [[0.1, 0.8, 1.0], [0.1, 0.25, 0.9]], [[1.0, 0.6, 0.2], [0.9, 0.15, 0.2]]];
+const screenSoups = SCREENS.map(() => new UVSoup());
+let screensLeft = 5;
+const CAM_XZ: [number, number] = [WALL_X - 1.2, camZ];
+const fins = new Soup();
+const VIEW_B = (Number(params.get("bearing") ?? 103) * Math.PI) / 180;
+const inView = (x: number, z: number, deg: number) => {
+  const dx = x - CAM_XZ[0], dz = z - CAM_XZ[1], dl = Math.hypot(dx, dz);
+  return (dx * Math.sin(VIEW_B) - dz * Math.cos(VIEW_B)) / dl > Math.cos((deg * Math.PI) / 180);
+};
+/** Put a screen on the face of a footprint that looks most toward the camera. */
+function screenOn(pts: [number, number][], y0: number, y1: number, si: number): void {
+  let best = -1, bi = 0;
+  let cx = 0, cz = 0; for (const [px, pz] of pts) { cx += px; cz += pz; } cx /= pts.length; cz /= pts.length;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i], [bx2, bz2] = pts[(i + 1) % pts.length];
+    const mx = (ax + bx2) / 2, mz = (az + bz2) / 2;
+    const nx = mx - cx, nz = mz - cz, nl = Math.hypot(nx, nz);
+    const vx = CAM_XZ[0] - mx, vz = CAM_XZ[1] - mz, vl = Math.hypot(vx, vz);
+    const len = Math.hypot(bx2 - ax, bz2 - az);
+    const sc = ((nx * vx + nz * vz) / (nl * vl)) * Math.min(1, len / 30);
+    if (sc > best) { best = sc; bi = i; }
+  }
+  const [ax, az] = pts[bi], [bx2, bz2] = pts[(bi + 1) % pts.length];
+  const mx = (ax + bx2) / 2, mz = (az + bz2) / 2;
+  const ox = (mx - cx), oz = (mz - cz), ol = Math.hypot(ox, oz);
+  const off = (q: number) => q * 0.4 / ol; // 0.4 m proud of the facade
+  const p0: V3 = [ax + (bx2 - ax) * 0.06 + off(ox), y0, az + (bz2 - az) * 0.06 + off(oz)];
+  const p1: V3 = [ax + (bx2 - ax) * 0.94 + off(ox), y0, az + (bz2 - az) * 0.94 + off(oz)];
+  const s2 = screenSoups[si], white: RGB = [1, 1, 1];
+  const a = s2.vt(p0[0], y0, p0[2], white, 0, 0), b = s2.vt(p1[0], y0, p1[2], white, 1, 0);
+  const c = s2.vt(p1[0], y1, p1[2], white, 1, 1), d = s2.vt(p0[0], y1, p0[2], white, 0, 1);
+  // wind it so the lit side faces outward
+  const e1x = p1[0] - p0[0], e1z = p1[2] - p0[2];
+  const nxw = -e1z, nzw = e1x; // normal of (a, b, c) for y up
+  if (nxw * ox + nzw * oz > 0) s2.quad(a, b, c, d); else s2.quad(d, c, b, a);
+}
+/** Vertical aluminium fins proud of each flat face, so the fronts have depth and catch light. */
+function finsOn(pts: [number, number][], y0: number, y1: number, spacing: number): void {
+  let cx = 0, cz = 0; for (const [px, pz] of pts) { cx += px; cz += pz; } cx /= pts.length; cz /= pts.length;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i], [bx2, bz2] = pts[(i + 1) % pts.length];
+    const len = Math.hypot(bx2 - ax, bz2 - az);
+    if (len < 6) continue;
+    const mx = (ax + bx2) / 2, mz = (az + bz2) / 2, ox = mx - cx, oz = mz - cz, ol = Math.hypot(ox, oz);
+    const n2 = Math.floor(len / spacing);
+    for (let k = 1; k < n2; k++) {
+      const t = k / n2;
+      const x = ax + (bx2 - ax) * t + ox / ol * 0.3, z = az + (bz2 - az) * t + oz / ol * 0.3;
+      beam(fins, [x, y0, z], [x, y1, z], 0.25, 0.6, [0.16, 0.17, 0.18], [ox / ol, 0, oz / ol]);
+    }
+  }
+}
 const placed: [number, number, number][] = [];
-for (let i = 0; i < 3000 && placed.length < 150; i++) {
+for (let i = 0; i < 6000 && placed.length < 240; i++) {
   const x = 560 + rnd() * 2600, z = -240 + rnd() * 2200;
   if (!pudong(x - 60, z) || !pudong(x, z - 60)) continue;
   const r = 14 + rnd() * 16;
   if (!free(x, z, r)) continue;
-  if (placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + r + 12)) continue;
+  if (placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + r + 7)) continue;
   placed.push([x, z, r]);
   // taller toward the core around the three supertalls
   const core = Math.exp(-((x - 1450) ** 2 + (z - 420) ** 2) / (900 * 900));
@@ -256,7 +326,11 @@ for (let i = 0; i < 3000 && placed.length < 150; i++) {
     prism(towers[fi], pts, GROUND_E - 0.5, GROUND_E + hs, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
     pts = shrink(pts, 0.78);
     prism(towers[fi], pts, GROUND_E + hs, GROUND_E + h, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
-  } else prism(towers[fi], pts, GROUND_E - 0.5, GROUND_E + h, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
+  } else {
+    prism(towers[fi], pts, GROUND_E - 0.5, GROUND_E + h, tint, tileOf(fi, u0), roofs, [0.12, 0.12, 0.12]);
+    if (h > 70 && shape >= 0.2 && rnd() < 0.55) finsOn(pts, GROUND_E + 6, GROUND_E + h - 1, fi === 2 || fi === 3 ? 3.4 : 1.8);
+    if (screensLeft > 0 && h > 80 && h < 220 && shape >= 0.2 && inView(x, z, 24) && rnd() < 0.45) { screenOn(pts, GROUND_E + h * 0.3, GROUND_E + h * 0.85, screensLeft % 3); screensLeft--; }
+  }
   if (h > 120 && rnd() < 0.35) {
     // lit corners: LED lines running up each corner
     const li = Math.floor(rnd() * ledColors.length);
@@ -425,6 +499,9 @@ for (const [gx, gz, gr] of [[560, -170, 25], [610, -150, 19]]) {
 }
 
 for (let i = 0; i < facades.length; i++) scene.add(towers[i].mesh(facades[i].material, "towers-" + i));
+scene.add(fins.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.6 }), "fins"));
+screenSoups.forEach((ss, i) => { if (ss.count) scene.add(ss.mesh(new THREE.MeshStandardMaterial({ color: 0x020202, roughness: 0.3, emissive: 0xffffff, emissiveMap: screenTexture(SCREENS[i][0], SCREENS[i][1], i), emissiveIntensity: 0.9 }), "screen-" + i)); });
+log("screens placed", 5 - screensLeft, "fin tris", fins.idx.length / 3);
 scene.add(roofs.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }), "roofs"));
 leds.forEach((s, i) => { if (s.count) scene.add(s.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(...ledColors[i]), emissiveIntensity: 3.5 }), "led-" + i)); });
 scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.82, 0.6), emissiveIntensity: 6 }), "bank-lights"));
@@ -450,7 +527,7 @@ scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emis
   const paneSoups = PANE.map(() => new Soup());
   const TRIM: RGB[] = [[1, 0.25, 0.6], [0.3, 0.6, 1], [1, 0.75, 0.4]];
   const deckLeds = TRIM.map(() => new Soup());
-  const BOATS: [number, number, number, number][] = [[260, -40, 58, 3], [190, 120, 44, 2], [380, 60, 64, 3], [120, -12, 34, 2]];
+  const BOATS: [number, number, number, number][] = [[260, -40, 58, 3], [190, 120, 44, 2], [380, 60, 64, 3], [160, -30, 34, 2]];
   for (const [bx, bz, L, decks] of BOATS) {
     const B = L * 0.19;
     const outlineAt = (inset: number, bow: number): [number, number][] => {
@@ -519,7 +596,7 @@ renderer.toneMapping = THREE.AgXToneMapping;
 document.body.appendChild(renderer.domElement);
 
 const cam = new PhysicalCamera(Number(params.get("fov") ?? 40), W / H, 0.1, 20000);
-const camPos = new THREE.Vector3(WALL_X - Number(params.get("back") ?? 2.6), PROM_Y + 1.65, camZ);
+const camPos = new THREE.Vector3(WALL_X - Number(params.get("back") ?? 1.2), PROM_Y + 1.65, camZ);
 cam.position.copy(camPos);
 const bearing = (Number(params.get("bearing") ?? 103) * Math.PI) / 180;
 const pitch = (Number(params.get("pitch") ?? 4) * Math.PI) / 180;
@@ -531,8 +608,8 @@ cam.updateMatrixWorld();
 
 const photo = new PhotoRenderer(renderer, {
   bounces: Number(params.get("bounces") ?? 4),
-  haze: Number(params.get("haze") ?? 2400), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 2.2),
-  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.12), bloom: Number(params.get("bloom") ?? 0.12), water: { level: 0, streak: Number(params.get("streak") ?? 1) },
+  haze: Number(params.get("haze") ?? 1600), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 2.2),
+  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.12), bloom: Number(params.get("bloom") ?? 0.2), water: { level: 0, streak: Number(params.get("streak") ?? 0) },
 });
 log("bvh", scene.children.length, "objects");
 photo.setScene(scene, cam);
