@@ -9,7 +9,7 @@ import { PhysicalCamera } from "three-gpu-pathtracer";
 import { createNoise, fbm2 } from "../../src/math/noise";
 import { mulberry32, hashSeed } from "../../src/math/random";
 import {
-  PhotoRenderer, skyTexture, sunTransmittance, terrainMesh, erodedFbm, Soup, broadleaf, blade,
+  PhotoRenderer, skyTexture, sunTransmittance, terrainMesh, erodedFbm, Soup, blade,
   UVSoup, facade, prism, rect, loft, tube, beam, box, poly, type Facade,
 } from "../../src/photo/index";
 
@@ -513,21 +513,46 @@ for (let i = 0; i < 170000; i++) {
     [0.09 + 0.03 * g, 0.08 + 0.02 * g, 0.03], [0.42 + 0.12 * g, 0.31 + 0.08 * g, 0.13 + 0.05 * g]);
 }
 const shrubs = new Soup();
-for (let i = 0; i < 2600; i++) {
-  const r = 6 + Math.pow(rnd(), 1.6) * 380;
+// coyote brush and coastal sage: low mounded shrubs built from small leaf cards,
+// darker inside and underneath, packed into the gullies and patches of the headland
+const bush = (x: number, y: number, z: number, R: number, Hh: number, col: RGB, nq: number) => {
+  for (let k = 0; k < nq; k++) {
+    const a = rnd() * Math.PI * 2, u = Math.sqrt(rnd()), shell = 0.75 + 0.25 * rnd();
+    const ux = Math.cos(a) * Math.sqrt(1 - u * u), uz = Math.sin(a) * Math.sqrt(1 - u * u);
+    const px = x + ux * R * shell, py = y + u * Hh * shell, pz = z + uz * R * shell;
+    const q = (0.12 + 0.18 * rnd()) * Math.sqrt(R);
+    // card faces roughly outward with a random twist
+    const nx = ux + (rnd() - 0.5) * 0.8, ny = u + (rnd() - 0.5) * 0.8, nz = uz + (rnd() - 0.5) * 0.8;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    const ax = -nz / nl, az = nx / nl, al = Math.hypot(ax, az) || 1;
+    const tx = ax / al, tz = az / al; // tangent in the ground plane
+    const bx = (ny / nl) * tz, by = (nz / nl) * tx - (nx / nl) * tz, bz = -(ny / nl) * tx; // second tangent
+    const shade = (0.45 + 0.75 * u * shell) * (0.8 + 0.4 * rnd());
+    const c: RGB = [col[0] * shade, col[1] * shade, col[2] * shade];
+    const v0 = shrubs.v(px - tx * q - bx * q, py - by * q, pz - tz * q - bz * q, ...c);
+    const v1 = shrubs.v(px + tx * q - bx * q, py - by * q, pz + tz * q - bz * q, ...c);
+    const v2 = shrubs.v(px + tx * q + bx * q, py + by * q, pz + tz * q + bz * q, ...c);
+    const v3 = shrubs.v(px - tx * q + bx * q, py + by * q, pz - tz * q + bz * q, ...c);
+    shrubs.quad(v0, v1, v2, v3);
+  }
+};
+for (let i = 0; i < 9000; i++) {
+  const r = 4 + Math.pow(rnd(), 1.9) * 420;
   const a = yaw + (rnd() - 0.5) * 2.4;
   const x = camX + Math.sin(a) * r, z = camZ + Math.cos(a) * r;
   const dN = coastN(x) - z;
-  if (dN < 12) continue;
-  const p = 0.5 + 0.5 * fbm2(n2, x / 90, z / 90, 4) + 0.25 * fbm2(n, x / 40, z / 40, 3);
-  if (rnd() > smooth(0.45, 0.75, p) * 0.9) continue;
+  if (dN < 10) continue;
+  const p = 0.5 + 0.5 * fbm2(n2, x / 70, z / 70, 4) + 0.25 * fbm2(n, x / 30, z / 30, 3);
+  if (rnd() > smooth(0.42, 0.72, p) * 0.95) continue;
   const y = ground(x, z);
   const t = rnd();
-  broadleaf(shrubs, x, y - 0.2, z, { height: 1.2 + rnd() * 1.8, color: [0.05 + 0.03 * t, 0.07 + 0.02 * t, 0.03], bark: [0.12, 0.1, 0.08], clusters: r < 60 ? 14 : 7 }, rnd);
+  const R = 0.6 + rnd() * 1.6 + smooth(0.6, 0.9, p) * 1.2;
+  const col: RGB = t < 0.6 ? [0.07, 0.09, 0.04] : t < 0.85 ? [0.11, 0.12, 0.07] : [0.14, 0.12, 0.08];
+  bush(x, y - 0.15, z, R, R * (0.55 + 0.3 * rnd()), col, Math.round(r < 40 ? 140 : r < 120 ? 60 : 24));
 }
 log("grass tris", fg.idx.length / 3, "shrub tris", shrubs.idx.length / 3);
 scene.add(fg.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), "grass"));
-scene.add(shrubs.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), "scrub"));
+scene.add(shrubs.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), "scrub"));
 
 // ---- camera and render ------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true, antialias: false });
@@ -549,8 +574,8 @@ const photo = new PhotoRenderer(renderer, {
   bounces: Number(params.get("bounces") ?? 4),
   haze: 30000, hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 1.7), grain: 0.008, vignette: 0.22, saturation: Number(params.get("sat") ?? 1.18),
   fog: params.get("fog") === "0" ? undefined : {
-    density: Number(params.get("fd") ?? 0.04), falloff: 30, top: Number(params.get("ft") ?? 95), scale: 650, coverage: 0.9,
-    ambient: new THREE.Color(0.32, 0.33, 0.38), sunDirection: sunDir, sunColor: sunColor.clone().multiplyScalar(2.2),
+    density: Number(params.get("fd") ?? 0.05), falloff: 45, top: Number(params.get("ft") ?? 220), scale: 650, coverage: 0.9,
+    ambient: new THREE.Color(0.2, 0.22, 0.27), sunDirection: sunDir, sunColor: sunColor.clone().multiplyScalar(2.2),
     toward: [-0.7, 0.7], span: 1200, origin: [-100, 300],
   },
 });

@@ -25,6 +25,8 @@ export interface PhotoOptions {
   fog?: FogOptions;
   /** Lens glare: how much of each pixel's light spreads into a soft halo (0 = off, 0.03 is subtle). */
   bloom?: number;
+  /** Height of a water surface. Leftover noise in its glossy reflections is smoothed along the vertical streaks that ripples draw. */
+  water?: { level: number; streak?: number };
 }
 
 export interface FogOptions {
@@ -102,6 +104,9 @@ export class PhotoRenderer {
         uSat: { value: options.saturation ?? 1 },
         tBloom: { value: null },
         uBloom: { value: 0 },
+        uWater: { value: options.water ? 1 : 0 },
+        uWaterY: { value: options.water?.level ?? 0 },
+        uStreak: { value: options.water?.streak ?? 1 },
       },
       vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: /* glsl */ `
@@ -110,6 +115,7 @@ export class PhotoRenderer {
         uniform float uHaze, uHazeColor, uExposure, uGrain, uVignette, uSeed, uDenoise; uniform vec2 uTexel;
         uniform sampler2D tFog; uniform float uFog; uniform float uSat;
         uniform sampler2D tBloom; uniform float uBloom;
+        uniform float uWater, uWaterY, uStreak;
         varying vec2 vUv;
         vec2 equirect(vec3 d){ return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
         float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -126,9 +132,23 @@ export class PhotoRenderer {
             float w = exp(-float(i * i + j * j) / 4.5) * exp(-dl * dl / (0.02 + 0.0001));
             sum += s * w; wsum += w;
           }
-          if (lc > lmax * 3.0 + 0.05) col = mean / 8.0;
+          if (lc > lmax * 2.2 + 0.03) col = mean / 8.0;
           col = mix(col, sum / wsum, uDenoise);
           vec2 dh = texture2D(tDist, vUv).rg;
+          if (uWater > 0.5 && dh.r > 0.0 && abs(dh.g - uWaterY) < 0.05) {
+            // reflections on rippled water smear into vertical streaks; average along them, water pixels only
+            vec3 ws = vec3(0.0); float ww = 0.0;
+            for (int j = -16; j <= 16; j++) for (int i = -1; i <= 1; i++) {
+              vec2 o = vec2(float(i), float(j) * uStreak) * uTexel;
+              vec2 d2 = texture2D(tDist, vUv + o).rg;
+              if (d2.r <= 0.0 || abs(d2.g - uWaterY) > 0.05) continue;
+              vec3 s = texture2D(tColor, vUv + o).rgb;
+              s = min(s, vec3(20.0));
+              float w = exp(-float(j * j) / 90.0) * (i == 0 ? 1.0 : 0.5);
+              ws += s * w; ww += w;
+            }
+            if (ww > 0.0) col = ws / ww;
+          }
           float dist = dh.r;
           if (dist > 0.0) {
             vec4 v = uInvProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
@@ -215,11 +235,15 @@ export class PhotoRenderer {
           if (p.y > uTop || p.y < -2.0) return 0.0;
           float g = 1.0;
           if (dot(uToward, uToward) > 0.0) g = clamp(0.5 + dot(p.xz - uOrigin, normalize(uToward)) / uSpan, 0.0, 1.0);
-          float top = uTop * (g * 1.3 - 0.3 + (fbm2(p.xz / uScale) - 0.5) * 1.1 * uCoverage + (fbm2(p.xz / (uScale * 0.22) + 9.0) - 0.5) * 0.35);
+          // the large-scale noise only shapes the bank where it is; it never makes stray patches far from it
+          float top = uTop * (g * 1.3 - 0.3 + ((fbm2(p.xz / uScale) - 0.5) * 1.1 * uCoverage + (fbm2(p.xz / (uScale * 0.22) + 9.0) - 0.5) * 0.35) * smoothstep(0.15, 0.6, g));
           if (top <= 0.0) return 0.0;
-          float puff = fbm(p / (uScale * 0.12));
-          float edge = smoothstep(top + 2.0, top - uFalloff, p.y + (puff - 0.5) * uFalloff * 1.6);
-          return uDensity * edge * (0.6 + 0.8 * puff);
+          // rounded billows on the surface: a coarse lumpy field plus finer curls
+          float lump = fbm(p / (uScale * 0.09) + vec3(0.0, 3.1, 0.0));
+          float puff = fbm(p / (uScale * 0.03));
+          float surf = top + (lump - 0.5) * uFalloff * 2.2 + (puff - 0.5) * uFalloff * 0.8;
+          float edge = smoothstep(surf + 1.0, surf - uFalloff * 0.6, p.y);
+          return uDensity * edge * (0.5 + 0.9 * puff);
         }
         void main(){
           float dist = texture2D(tDist, vUv).r;

@@ -48,6 +48,8 @@ export interface FacadeOptions {
   glass?: RGB;
   /** Fraction of windows lit from inside, 0 for daytime. */
   lit?: number;
+  /** Night facade lighting on the frame: a line along each floor slab plus a faint wash (linear color). */
+  wash?: RGB;
   size?: number;
 }
 
@@ -90,7 +92,8 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
   const lit = o.lit ?? 0;
   const alb = new Uint8Array(S * S * 4);
   const orm = new Uint8Array(S * S * 4);
-  const emi = lit > 0 ? new Uint8Array(S * S * 4) : null;
+  const wash = o.wash;
+  const emi = lit > 0 || wash ? new Uint8Array(S * S * 4) : null;
   const put = (k: number, r: number, g: number, b: number, rough: number, metal: number) => {
     alb[k] = Math.min(255, r * 255); alb[k + 1] = Math.min(255, g * 255); alb[k + 2] = Math.min(255, b * 255); alb[k + 3] = 255;
     orm[k] = 255; orm[k + 1] = Math.min(255, rough * 255); orm[k + 2] = Math.min(255, metal * 255); orm[k + 3] = 255;
@@ -152,13 +155,22 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
       }
       if (emi) {
         let e = 0, er = 0, eg = 0, eb = 0;
-        if (win && r2 < lit) {
+        // offices light up in zones (a tenant's floor area), with a few scattered windows elsewhere
+        const zoneLit = hash(f, b >> 2, seed + 31) < lit * 1.15;
+        const on = zoneLit ? r2 < 0.88 : r2 < lit * 0.12;
+        if (win && on) {
           // lit interior: ceiling lights brighter near the top, blinds part way down
           const blind = hash(f, b, seed + 21) < 0.4 ? 0.2 + 0.6 * hash(f, b, seed + 22) : 0;
-          e = (0.45 + 0.55 * wv) * (wv > 1 - blind ? 0.3 : 1) * (0.5 + 0.8 * hash(f, b, seed + 23));
-          const cool = hash(f, b, seed + 24) < 0.35;
+          const zone = 0.6 + 0.6 * hash(f, b >> 2, seed + 32);
+          e = (0.45 + 0.55 * wv) * (wv > 1 - blind ? 0.3 : 1) * zone * (0.8 + 0.3 * hash(f, b, seed + 23));
+          const cool = hash(f, b >> 2, seed + 24) < 0.35;
           er = cool ? 0.85 : 1; eg = cool ? 0.92 : 0.72; eb = cool ? 1 : 0.42;
           if (wu < 0.03 || wu > 0.97) e *= 0.4;
+        }
+        if (!win && wash) {
+          // slab-edge strip at the bottom of each floor, faint wash elsewhere
+          const w = fv < 0.035 ? 0.55 : 0.04;
+          e = w; er = wash[0]; eg = wash[1]; eb = wash[2];
         }
         emi[k] = Math.min(255, e * er * 255); emi[k + 1] = Math.min(255, e * eg * 255); emi[k + 2] = Math.min(255, e * eb * 255); emi[k + 3] = 255;
       }

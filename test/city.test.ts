@@ -28,6 +28,11 @@ describe("city pieces", () => {
     expect(day.material.emissiveMap).toBeFalsy();
     expect(night.material.emissiveMap).toBeTruthy();
     expect(day.tileW).toBeGreaterThan(10);
+    // facade floodlighting alone, with every window dark, still gives the frame a glow
+    const washed = facade("glass", { seed: 3, lit: 0, wash: [0.5, 0.7, 1], size: 64 });
+    const em = washed.material.emissiveMap as THREE.DataTexture;
+    expect(em).toBeTruthy();
+    expect(Array.from(em.image.data as Uint8Array).some((v, i) => i % 4 === 2 && v > 0)).toBe(true);
     expect(day.tileH).toBeGreaterThan(10);
   });
 
