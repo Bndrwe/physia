@@ -350,8 +350,20 @@ const bankLights = new Soup();
 for (let z = -250; z < 1800; z += 9) {
   const x = bankX(z) + 6;
   if (!pudong(x, z)) continue;
-  sphere(bankLights, x, GROUND_E + 3.2, z, 0.25, [1, 1, 1], 6, 4);
+  sphere(bankLights, x, GROUND_E + 3.2, z, 0.45, [1, 1, 1], 6, 4);
 }
+// the lit handrail along the Pudong riverside walk: a warm line just above the river wall
+const railGlow = new Soup();
+{
+  let prev: V3 | null = null;
+  for (let z = -250; z < 1800; z += 20) {
+    const x = bankX(z) + 1.5;
+    const p: V3 = [x, GROUND_E + 1.1, z];
+    if (prev && pudong(x + 5, z)) beam(railGlow, prev, p, 0.25, 0.12, [1, 1, 1]);
+    prev = p;
+  }
+}
+scene.add(railGlow.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.78, 0.5), emissiveIntensity: 2.5 }), "rail-glow"));
 const trees = new Soup();
 for (let i = 0; i < 700; i++) {
   const z = -240 + rnd() * 2000, x = bankX(z) + 10 + rnd() * 40;
@@ -386,7 +398,8 @@ function ledSphereTexture(): THREE.DataTexture {
     const dot = Math.exp(-((fu - 0.5) ** 2 + (fv - 0.5) ** 2) / 0.02);
     const band = Math.floor(v) % 3 === 0 ? 0.6 : 0.25;
     const k = (y * S + x) * 4;
-    const e = Math.min(1, 0.12 + dot * band * 1.6);
+    // faint glow between the LEDs so the sphere still reads as dark glass with a lattice of lights
+    const e = Math.min(1, 0.035 + 0.03 * Math.exp(-((fv - 0.5) ** 2) / 0.01) + dot * band * 1.8);
     d[k] = 255 * e; d[k + 1] = 255 * e; d[k + 2] = 255 * e; d[k + 3] = 255;
   }
   const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat);
@@ -401,8 +414,8 @@ sphere(pearl, PX, PY + 342, PZ, 7.5, [1, 1, 1], 24, 16, sphereTile);
 for (const y of [130, 152, 174, 196, 218]) sphere(pearl, PX, PY + y, PZ, 6, [1, 1, 1], 20, 12, sphereTile);
 for (const k of [0, 1, 2]) { const a = (k / 3) * Math.PI * 2 + Math.PI / 6; sphere(pearl, PX + Math.cos(a) * 30, PY + 12, PZ + Math.sin(a) * 30, 9, [1, 1, 1], 24, 16, sphereTile); }
 scene.add(pearl.mesh(new THREE.MeshStandardMaterial({
-  color: new THREE.Color(0.32, 0.06, 0.12), roughness: 0.18, metalness: 0.5,
-  emissive: new THREE.Color(1.0, 0.25, 0.65), emissiveMap: ledSphereTexture(), emissiveIntensity: 1.4,
+  color: new THREE.Color(0.22, 0.04, 0.09), roughness: 0.12, metalness: 0.6,
+  emissive: new THREE.Color(1.0, 0.16, 0.5), emissiveMap: ledSphereTexture(), emissiveIntensity: 1.8,
 }), "pearl-spheres"));
 // faint uplight on the columns
 scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: new THREE.Color(0.55, 0.6, 0.75), emissiveIntensity: 0.22 }), "pearl-columns"));
@@ -530,8 +543,8 @@ scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emis
   const BOATS: [number, number, number, number][] = [[260, -40, 58, 3], [190, 120, 44, 2], [380, 60, 64, 3], [160, -30, 34, 2]];
   for (const [bx, bz, L, decks] of BOATS) {
     const B = L * 0.19;
-    const outlineAt = (inset: number, bow: number): [number, number][] => {
-      const hb = B / 2 - inset, z0 = bz - L / 2 + inset, z1 = bz + L / 2 - inset - bow;
+    const outlineAt = (inset: number, bow: number, stern = 0): [number, number][] => {
+      const hb = B / 2 - inset, z0 = bz - L / 2 + inset + stern, z1 = bz + L / 2 - inset - bow;
       const pts: [number, number][] = [[bx - hb, z0 + hb * 0.4], [bx - hb * 0.7, z0], [bx + hb * 0.7, z0], [bx + hb, z0 + hb * 0.4]];
       for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([bx + hb * Math.cos(t * Math.PI / 2), z1 + (bow + hb * 1.2) * Math.sin(t * Math.PI / 2) * 0.999]); }
       for (let i = 6; i >= 0; i--) { const t = i / 6; pts.push([bx - hb * Math.cos(t * Math.PI / 2), z1 + (bow + hb * 1.2) * Math.sin(t * Math.PI / 2) * 0.999]); }
@@ -544,7 +557,8 @@ scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emis
     let y = 1.9;
     for (let d = 0; d < decks; d++) {
       const inset = 0.5 + d * 0.9, bow = B * 0.4 + L * (0.12 + d * 0.06);
-      const ring = outlineAt(inset, bow);
+      const stern = L * (0.03 + d * 0.07);
+      const ring = outlineAt(inset, bow, stern);
       const hDeck = 2.5;
       // wall behind the glass, dimly lit from inside
       prism(white, ring, y, y + 0.55, [0.22, 0.22, 0.21]);
@@ -567,7 +581,7 @@ scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emis
         }
       }
       // roof slab with an overhang and LED trim along its edge
-      const roof = outlineAt(inset - 0.25, bow - 0.2);
+      const roof = outlineAt(inset - 0.25, bow - 0.2, stern - 0.2);
       prism(white, roof, y + hDeck - 0.15, y + hDeck + 0.1, [0.3, 0.3, 0.29], undefined, white, [0.1, 0.1, 0.1]);
       const li = (d + Math.floor(bx)) % 3;
       for (let i = 0; i < roof.length; i++) {
@@ -575,6 +589,19 @@ scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emis
         beam(deckLeds[li], [ax, y + hDeck - 0.05, az], [cx, y + hDeck - 0.05, cz], 0.22, 0.22, [1, 1, 1]);
       }
       y += hDeck + 0.1;
+    }
+    // open top deck: railing posts and a rail around the last roof, and a raked funnel aft
+    {
+      const d = decks - 1, inset = 0.5 + d * 0.9 - 0.15, bow = B * 0.4 + L * (0.12 + d * 0.06), stern = L * (0.03 + d * 0.07);
+      const rail = outlineAt(inset, bow, stern);
+      for (let i = 0; i < rail.length; i++) {
+        const [ax, az] = rail[i], [cx, cz] = rail[(i + 1) % rail.length];
+        beam(white, [ax, y + 1.0, az], [cx, y + 1.0, cz], 0.06, 0.06, [0.55, 0.55, 0.53]);
+        const len = Math.hypot(cx - ax, cz - az), np = Math.max(1, Math.round(len / 1.5));
+        for (let k = 0; k < np; k++) { const t = k / np; const px = ax + (cx - ax) * t, pz = az + (cz - az) * t; beam(white, [px, y, pz], [px, y + 1.0, pz], 0.04, 0.04, [0.5, 0.5, 0.48]); }
+      }
+      const fz = bz - L / 2 + stern + L * 0.12;
+      tube(white, [[bx, y, fz], [bx, y + 3.2, fz - 0.8]], 0.9, [0.25, 0.08, 0.06], 10, true);
     }
     // wheelhouse and mast
     box(white, bx - B * 0.25, y, bz + L * 0.05, bx + B * 0.25, y + 2, bz + L * 0.15, [0.8, 0.8, 0.78]);

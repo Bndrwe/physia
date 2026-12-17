@@ -84,7 +84,8 @@ function dataTexture(data: Uint8Array, size: number): THREE.DataTexture {
  */
 export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
   const S = o.size ?? 1024;
-  const floors = o.floors ?? 16, bays = o.bays ?? 16;
+  // a tall tile so a tower's floors don't visibly repeat every few dozen metres
+  const floors = o.floors ?? 48, bays = o.bays ?? 24;
   const fh = o.floorHeight ?? (kind === "glass" ? 4 : kind === "office" ? 3.8 : 3);
   const bw = o.bayWidth ?? (kind === "glass" ? 1.6 : kind === "office" ? 3.2 : 3.6);
   const seed = o.seed ?? 1;
@@ -156,15 +157,22 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
       if (emi) {
         let e = 0, er = 0, eg = 0, eb = 0;
         // offices light up in zones (a tenant's floor area), with a few scattered windows elsewhere
-        const zoneLit = hash(f, b >> 2, seed + 31) < lit * 1.15;
-        const on = zoneLit ? r2 < 0.88 : r2 < lit * 0.12;
+        // tenants vary in width (2 to 8 bays); some floors keep only corridor lights on
+        const zw = 1 + Math.floor(hash(f, 0, seed + 41) * 3);
+        const zb = b >> zw;
+        const zoneLit = hash(f, zb, seed + 31) < lit * 1.15;
+        const on = zoneLit ? r2 < 0.85 : r2 < lit * 0.12;
         if (win && on) {
           // lit interior: ceiling lights brighter near the top, blinds part way down
           const blind = hash(f, b, seed + 21) < 0.4 ? 0.2 + 0.6 * hash(f, b, seed + 22) : 0;
-          const zone = 0.6 + 0.6 * hash(f, b >> 2, seed + 32);
-          e = (0.45 + 0.55 * wv) * (wv > 1 - blind ? 0.3 : 1) * zone * (0.8 + 0.3 * hash(f, b, seed + 23));
-          const cool = hash(f, b >> 2, seed + 24) < 0.35;
-          er = cool ? 0.85 : 1; eg = cool ? 0.92 : 0.72; eb = cool ? 1 : 0.42;
+          const zr = hash(f, zb, seed + 32);
+          const zone = zr < 0.25 ? 0.25 + 0.2 * zr : 0.6 + 0.7 * zr; // a quarter of the zones are dim
+          const one = hash(f, b, seed + 23);
+          e = (0.45 + 0.55 * wv) * (wv > 1 - blind ? 0.3 : 1) * zone * (0.55 + 0.75 * one * one);
+          // office fluorescent, warm halogen or a near-white LED, mostly per tenant with a few odd rooms
+          const tz = hash(f, zb, seed + 24), tw = hash(f, b, seed + 25);
+          const temp = tw < 0.12 ? hash(f, b, seed + 26) : tz;
+          if (temp < 0.35) { er = 0.82; eg = 0.92; eb = 1; } else if (temp < 0.55) { er = 1; eg = 0.95; eb = 0.85; } else { er = 1; eg = 0.72; eb = 0.42; }
           if (wu < 0.03 || wu > 0.97) e *= 0.4;
         }
         if (!win && wash) {
