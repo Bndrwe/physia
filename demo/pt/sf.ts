@@ -590,4 +590,15 @@ w.sample = (k: number) => {
   const gl = renderer.getContext(); const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return [photo.samples, ((performance.now() - s) / k).toFixed(0)];
 };
+// a slow move for video frames: t runs 0..1, rising off the battery wall while turning a little toward the bridge
+const ease = (t: number) => t * t * (3 - 2 * t);
+w.setView = (t: number) => {
+  const e = ease(t);
+  const y = camY + 1.5 * e;
+  const yw = yaw + ((-2.5 + 4 * e) * Math.PI) / 180;
+  cam.position.set(camX, y, camZ);
+  cam.lookAt(camX + Math.sin(yw) * 1000, y + Math.tan(pitch) * 1000, camZ + Math.cos(yw) * 1000);
+  photo.updateCamera();
+  return [camX, y, camZ];
+};
 w.physiaReady = true;

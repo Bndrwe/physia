@@ -815,4 +815,15 @@ w.sample = (k: number) => {
   const gl = renderer.getContext(); const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return [photo.samples, ((performance.now() - s) / k).toFixed(0)];
 };
+// a slow move for video frames: t runs 0..1, a sideways dolly along the river wall with a slight turn
+const ease = (t: number) => t * t * (3 - 2 * t);
+w.setView = (t: number) => {
+  const e = ease(t);
+  const p = new THREE.Vector3(camPos.x, camPos.y + 0.5 * e, camZ + 6 - 12 * e);
+  const b = bearing + ((-2 + 4 * e) * Math.PI) / 180;
+  cam.position.copy(p);
+  cam.lookAt(p.x + Math.sin(b) * 1000, p.y + Math.tan(pitch) * 1000, p.z - Math.cos(b) * 1000);
+  photo.updateCamera();
+  return [p.x, p.y, p.z];
+};
 w.physiaReady = true;

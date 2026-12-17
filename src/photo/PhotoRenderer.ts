@@ -63,6 +63,7 @@ export class PhotoRenderer {
   private composite: THREE.ShaderMaterial;
   private camera: THREE.PerspectiveCamera | null = null;
   private fogTarget: THREE.WebGLRenderTarget | null = null;
+  private scene: THREE.Scene | null = null;
   private bloomDown: THREE.WebGLRenderTarget[] = [];
   private bloomUp: THREE.WebGLRenderTarget[] = [];
   private downQuad: FullScreenQuad | null = null;
@@ -190,9 +191,27 @@ export class PhotoRenderer {
 
   setScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
     this.camera = camera;
+    this.scene = scene;
     this.pathTracer.setScene(scene, camera);
     this.composite.uniforms.tSky.value = scene.environment ?? scene.background;
-    // distance buffer for haze (rendered once, the camera does not move)
+    this.renderViewBuffers();
+  }
+
+  /**
+   * Call after moving or turning the camera (for an animation): restarts the
+   * path tracer from zero samples and redraws the haze and fog for the new view.
+   */
+  updateCamera(): void {
+    const cam = this.camera!;
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    this.pathTracer.updateCamera();
+    this.renderViewBuffers();
+  }
+
+  private renderViewBuffers(): void {
+    const scene = this.scene!, camera = this.camera!;
+    // distance buffer for haze, rendered once per camera view
     const r = this.renderer;
     const prevBg = scene.background;
     scene.background = null;
@@ -209,6 +228,7 @@ export class PhotoRenderer {
 
   private renderFog(cam: THREE.PerspectiveCamera, f: FogOptions): void {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.fogTarget?.dispose();
     this.fogTarget = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.FloatType, format: THREE.RGBAFormat });
     const toward = f.toward ?? [0, 0];
     const mat = new THREE.ShaderMaterial({

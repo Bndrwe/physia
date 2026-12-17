@@ -287,4 +287,14 @@ w.sample = (k: number) => {
   const gl = renderer.getContext(); const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return [photo.samples, ((performance.now() - s) / k).toFixed(0)];
 };
+// a slow move for video frames: t runs 0..1, a gentle crane up from the grass while panning across the lake
+const ease = (t: number) => t * t * (3 - 2 * t);
+w.setView = (t: number) => {
+  const e = ease(t);
+  const y = camY + 0.9 * e;
+  cam.position.set(camX, y, camZ);
+  cam.lookAt(camX - 72 + 24 * e, camY - 4, camZ - 600);
+  photo.updateCamera();
+  return [camX, y, camZ];
+};
 w.physiaReady = true;
