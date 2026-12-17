@@ -1,0 +1,451 @@
+/**
+ * Shanghai from the Bund at blue hour, path traced. Lujiazui across the
+ * Huangpu: the Oriental Pearl Tower, Jin Mao, the World Financial Center and
+ * Shanghai Tower, placed at their real bearings from the Bund, plus a
+ * district of lit towers, tour boats and the wet granite promenade.
+ */
+import * as THREE from "three";
+import { PhysicalCamera } from "three-gpu-pathtracer";
+import { createNoise, fbm2 } from "../../src/math/noise";
+import { mulberry32, hashSeed } from "../../src/math/random";
+import {
+  PhotoRenderer, equirectTexture, Soup, UVSoup, facade, prism, rect, loft, sphere, tube, beam, poly, type Facade, broadleaf,
+} from "../../src/photo/index";
+
+const params = new URLSearchParams(location.search);
+const W = Number(params.get("w") ?? 640), H = Number(params.get("h") ?? 360);
+const t0 = performance.now();
+const log = (...a: unknown[]) => console.log(((performance.now() - t0) / 1000).toFixed(1) + "s", ...a);
+type RGB = [number, number, number];
+type V3 = [number, number, number];
+
+const n = createNoise("shanghai");
+const rnd = mulberry32(hashSeed("shanghai-scene"));
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// x east, z south, river level 0. The Bund promenade is the river wall at x = 12.
+const PROM_Y = 6.2, WALL_X = 12;
+const camZ = Number(params.get("cz") ?? 14); // between two lamp posts
+const GROUND_E = 3.5; // Lujiazui street level
+const bankX = (z: number) => 450 + 0.1 * z + 12 * fbm2(n, z / 300, 1, 3);
+const northShore = (x: number) => -280 - 0.04 * (x - 500) + 10 * fbm2(n, x / 300, 4, 3);
+const pudong = (x: number, z: number) => x > bankX(z) && z > northShore(x);
+
+const scene = new THREE.Scene();
+
+// ---- sky: blue hour, sun 5 degrees below the horizon behind the Bund ----------
+log("sky");
+const sunAz = new THREE.Vector3(-0.92, 0, 0.38).normalize();
+const cloudN = createNoise("sh-clouds");
+const sky = equirectTexture((d, out) => {
+  const e = Math.max(d.y, 0);
+  const toSun = d.x * sunAz.x + d.z * sunAz.z; // -1 east .. 1 west
+  const k = Math.pow(1 - e, 3);
+  // deep blue overhead, lighter cobalt low in the east, a fading amber band in the west
+  let r = 0.005 + 0.016 * k, g = 0.01 + 0.024 * k, b = 0.032 + 0.04 * k;
+  const west = Math.max(0, toSun) * Math.pow(1 - e, 8);
+  r += 0.09 * west; g += 0.035 * west; b += 0.014 * west;
+  // city glow: warm light pollution low over the skyline
+  const glow = Math.exp(-e / 0.06) * (0.6 + 0.4 * Math.max(0, -toSun));
+  r += 0.03 * glow; g += 0.018 * glow; b += 0.014 * glow;
+  // thin cloud streaks, lit from below by the city
+  if (d.y > 0.02) {
+    const t = 1 / Math.max(0.06, d.y);
+    const c = smooth(0.05, 0.4, fbm2(cloudN, d.x * t * 0.7, d.z * t * 2.4, 6)) * smooth(0.02, 0.2, d.y) * (1 - smooth(0.5, 0.9, d.y));
+    const lit = 0.4 + 0.6 * Math.exp(-d.y / 0.12); // lit from below by the city near the horizon
+    r = r * (1 - c * 0.5) + c * 0.04 * lit; g = g * (1 - c * 0.5) + c * 0.033 * lit; b = b * (1 - c * 0.5) + c * 0.045 * lit;
+  }
+  if (d.y < 0) { const f = 0.4; r *= f; g *= f; b *= f; }
+  out[0] = r; out[1] = g; out[2] = b;
+}, 1024, 512);
+scene.background = sky;
+scene.environment = sky;
+
+// ---- water and ground ---------------------------------------------------------
+function rippleNormals(size: number, rx: number, rz: number): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  const rn = createNoise("huangpu");
+  const hs = new Float32Array(size * size);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const u = (i / size) * Math.PI * 2, v = (j / size) * Math.PI * 2;
+    hs[j * size + i] = rn.noise3(Math.cos(u) * 2, Math.sin(u) * 2, Math.cos(v) * 6) * 0.5
+      + rn.noise3(Math.cos(u) * 6 + 3, Math.sin(u) * 6, Math.sin(v) * 14) * 0.32
+      + rn.noise3(Math.cos(u) * 14, Math.sin(u) * 14 + 7, Math.cos(v) * 30) * 0.18;
+  }
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const dx = hs[j * size + ((i + 1) % size)] - hs[j * size + ((i - 1 + size) % size)];
+    const dy = hs[((j + 1) % size) * size + i] - hs[((j - 1 + size) % size) * size + i];
+    const nx = -dx * 1.6, ny = -dy * 1.6, l = Math.hypot(nx, ny, 1);
+    const k = (j * size + i) * 4;
+    data[k] = (nx / l * 0.5 + 0.5) * 255; data[k + 1] = (ny / l * 0.5 + 0.5) * 255; data[k + 2] = (1 / l * 0.5 + 0.5) * 255; data[k + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, rz);
+  t.needsUpdate = true;
+  return t;
+}
+const river = new THREE.Mesh(
+  new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2),
+  new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0.018, 0.02, 0.014), roughness: Number(params.get("wr") ?? 0.2), ior: 1.333,
+    // ripples run across the view (along the river), which stretches reflections into vertical streaks
+    normalMap: rippleNormals(256, 2400, 500), normalScale: new THREE.Vector2(0.3, 0.3),
+  }),
+);
+scene.add(river);
+
+const ground = new Soup();
+// Pudong: one big slab along the bank, with its river wall
+{
+  const pts: [number, number][] = [];
+  for (let z = 3000; z >= -260; z -= 40) pts.push([bankX(z), z]);
+  for (let x = bankX(-260) + 20; x <= 6000; x += 80) pts.push([x, northShore(x)]);
+  pts.push([6000, 3000]);
+  prism(ground, pts, -3, GROUND_E, [0.1, 0.1, 0.095], undefined, ground, [0.06, 0.06, 0.058]);
+  // north bank across the bend, and the Puxi bank behind the Bund
+  prism(ground, [[300, -760], [6000, -1100], [6000, -6000], [300, -6000]], -3, GROUND_E, [0.08, 0.08, 0.08], undefined, ground, [0.05, 0.05, 0.05]);
+  prism(ground, [[WALL_X, -6000], [WALL_X, 6000], [-3000, 6000], [-3000, -6000]], -3, PROM_Y - 0.02, [0.3, 0.28, 0.26], undefined, null);
+}
+scene.add(ground.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), "ground"));
+
+// ---- the promenade: wet granite paving, parapet, lamps ----------------------------
+log("promenade");
+const paving = new Soup();
+for (let x = -30; x < WALL_X - 0.5; x += 1.2) for (let z = -260; z < 260; z += 1.2) {
+  const d = Math.hypot(x, z);
+  const sz = d < 60 ? 1.2 : 2.4;
+  if (d >= 60 && ((Math.round(x / 1.2) | 0) % 2 !== 0 || (Math.round(z / 1.2) | 0) % 2 !== 0)) continue;
+  const k = 0.75 + 0.35 * rnd();
+  const c: RGB = [0.2 * k, 0.19 * k, 0.18 * k];
+  const g = 0.012; // grout gap
+  poly(paving, [[x + g, PROM_Y, z + g], [x + sz - g, PROM_Y, z + g], [x + sz - g, PROM_Y, z + sz - g], [x + g, PROM_Y, z + sz - g]], c, [0, 1, 0]);
+}
+// puddles: smoother, darker patches where the water stands
+const puddles = new Soup();
+for (let i = 0; i < 60; i++) {
+  const cx = -14 + rnd() * 24, cz = -40 + rnd() * 120;
+  const r = 0.5 + rnd() * 2.2;
+  const pts: V3[] = [];
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2, rr = r * (0.7 + 0.5 * rnd());
+    pts.push([cx + Math.cos(a) * rr * 1.6, PROM_Y + 0.004, cz + Math.sin(a) * rr]);
+  }
+  poly(puddles, pts, [0.03, 0.03, 0.03], [0, 1, 0]);
+}
+scene.add(paving.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22 }), "paving"));
+scene.add(puddles.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.02 }), "puddles"));
+const granite = new Soup();
+const GRANITE: RGB = [0.28, 0.26, 0.24];
+prism(granite, [[WALL_X - 0.6, -600], [WALL_X, -600], [WALL_X, 600], [WALL_X - 0.6, 600]], -1, PROM_Y + 1.05, GRANITE);
+prism(granite, [[WALL_X - 0.75, -600], [WALL_X + 0.12, -600], [WALL_X + 0.12, 600], [WALL_X - 0.75, 600]], PROM_Y + 1.05, PROM_Y + 1.2, [0.33, 0.31, 0.29]);
+// river face of the wall
+prism(granite, [[WALL_X, -600], [WALL_X + 1.5, -600], [WALL_X + 1.5, 600], [WALL_X, 600]], -2, PROM_Y - 1.5, [0.16, 0.15, 0.14]);
+const metal = new Soup();
+const lamps: THREE.Vector3[] = [];
+for (let z = -112; z <= 400; z += 28) {
+  const x = WALL_X - 0.9;
+  tube(metal, [[x, PROM_Y, z], [x, PROM_Y + 0.5, z], [x, PROM_Y + 4.6, z]], (i) => (i === 0 ? 0.16 : 0.07), [0.05, 0.05, 0.05], 8);
+  beam(metal, [x, PROM_Y + 4.4, z - 0.6], [x, PROM_Y + 4.4, z + 0.6], 0.06, 0.06, [0.05, 0.05, 0.05]);
+  for (const dz of [-0.6, 0.6]) lamps.push(new THREE.Vector3(x, PROM_Y + 4.15, z + dz));
+}
+scene.add(granite.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), "parapet"));
+scene.add(metal.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.8 }), "lamp-posts"));
+const globes = new Soup();
+for (const p of lamps) sphere(globes, p.x, p.y, p.z, 0.22, [1, 1, 1], 12, 8);
+scene.add(globes.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1.0, 0.78, 0.5), emissiveIntensity: 14 }), "lamp-globes"));
+// light from the nearest lamps
+for (const p of lamps) {
+  if (Math.abs(p.z - camZ) > 30) continue;
+  const l = new THREE.PointLight(new THREE.Color(1.0, 0.74, 0.45), 160, 0, 2);
+  l.position.copy(p).add(new THREE.Vector3(0, -0.3, 0));
+  scene.add(l);
+}
+
+// ---- Lujiazui ---------------------------------------------------------------------
+log("towers");
+const facades: Facade[] = [
+  facade("glass", { seed: 11, glass: [0.12, 0.16, 0.19], lit: 0.32 }),
+  facade("glass", { seed: 13, glass: [0.28, 0.3, 0.31], lit: 0.28 }),
+  facade("office", { seed: 15, glass: [0.05, 0.06, 0.07], lit: 0.6 }),
+  facade("residential", { seed: 17, glass: [0.05, 0.05, 0.06], lit: 0.45 }),
+  facade("glass", { seed: 19, glass: [0.08, 0.1, 0.12], lit: 0.12 }),
+  facade("office", { seed: 21, glass: [0.06, 0.05, 0.04], lit: 0.3 }),
+];
+for (const f of facades) f.material.emissiveIntensity = Number(params.get("win") ?? 1.0);
+const towers = facades.map(() => new UVSoup());
+const roofs = new Soup();
+const tileOf = (fi: number, u = 0): { w: number; h: number; u: number } => ({ w: facades[fi].tileW, h: facades[fi].tileH, u });
+
+// LED outlines on tower tops, in a few colors
+const ledColors: [number, number, number][] = [[0.7, 0.85, 1.0], [0.25, 0.55, 1.0], [0.75, 0.3, 1.0], [1.0, 0.8, 0.55]];
+const leds = ledColors.map(() => new Soup());
+function outline(pts: [number, number][], y: number, li: number, t = 0.35): void {
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
+    beam(leds[li], [ax, y, az], [bx, y, bz], t, t, [1, 1, 1]);
+  }
+}
+
+const KEEP_OUT: [number, number, number][] = [[874, 33, 90], [1425, 255, 70], [1596, 555, 75], [1425, 722, 85], [560, -170, 70]];
+function free(x: number, z: number, r: number): boolean {
+  for (const [kx, kz, kr] of KEEP_OUT) if (Math.hypot(x - kx, z - kz) < kr + r) return false;
+  return true;
+}
+const placed: [number, number, number][] = [];
+for (let i = 0; i < 3000 && placed.length < 150; i++) {
+  const x = 560 + rnd() * 2600, z = -240 + rnd() * 2200;
+  if (!pudong(x - 60, z) || !pudong(x, z - 60)) continue;
+  const r = 14 + rnd() * 16;
+  if (!free(x, z, r)) continue;
+  if (placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + r + 12)) continue;
+  placed.push([x, z, r]);
+  // taller toward the core around the three supertalls
+  const core = Math.exp(-((x - 1450) ** 2 + (z - 420) ** 2) / (900 * 900));
+  const h = 35 + 70 * rnd() + 120 * core * Math.pow(rnd(), 0.8);
+  const fi = h > 110 ? [0, 1, 2, 4, 4][Math.floor(rnd() * 5)] : [2, 3, 3, 4][Math.floor(rnd() * 4)];
+  const k = 0.75 + rnd() * 0.5;
+  const tint: RGB = fi === 2 || fi === 3 ? [0.55 * k, 0.53 * k, 0.5 * k] : [k, k, k * 1.05];
+  const shape = rnd();
+  let pts: [number, number][];
+  if (shape < 0.2) {
+    pts = [];
+    for (let k2 = 0; k2 < 24; k2++) { const a = (k2 / 24) * Math.PI * 2; pts.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
+  } else if (shape < 0.45) {
+    const c = r * 0.35;
+    pts = [[x - r + c, z - r], [x + r - c, z - r], [x + r, z - r + c], [x + r, z + r - c], [x + r - c, z + r], [x - r + c, z + r], [x - r, z + r - c], [x - r, z - r + c]];
+  } else pts = rect(x, z, r * 2, r * (1.3 + rnd() * 0.7), rnd() * 0.5);
+  prism(towers[fi], pts, GROUND_E - 0.5, GROUND_E + h, tint, tileOf(fi, rnd() * 80), roofs, [0.12, 0.12, 0.12]);
+  if (h > 120 && rnd() < 0.6) outline(pts, GROUND_E + h - 0.4, Math.floor(rnd() * ledColors.length));
+  if (h > 90 && rnd() < 0.35) {
+    // crown: a smaller lit box on top
+    let sx = 0, sz = 0; for (const [px, pz] of pts) { sx += px; sz += pz; } sx /= pts.length; sz /= pts.length;
+    const inner = pts.map(([px, pz]) => [sx + (px - sx) * 0.6, sz + (pz - sz) * 0.6] as [number, number]);
+    prism(towers[fi], inner, GROUND_E + h, GROUND_E + h + 8 + rnd() * 14, tint, tileOf(fi), roofs, [0.12, 0.12, 0.12]);
+  }
+}
+// low riverside buildings and lit trees along the far bank
+const bankLights = new Soup();
+for (let z = -250; z < 1800; z += 9) {
+  const x = bankX(z) + 6;
+  if (!pudong(x, z)) continue;
+  sphere(bankLights, x, GROUND_E + 3.2, z, 0.25, [1, 1, 1], 6, 4);
+}
+const trees = new Soup();
+for (let i = 0; i < 700; i++) {
+  const z = -240 + rnd() * 2000, x = bankX(z) + 10 + rnd() * 40;
+  if (!pudong(x, z) || !free(x, z, 4)) continue;
+  broadleaf(trees, x, GROUND_E, z, { height: 7 + rnd() * 6, color: [0.02, 0.03, 0.015], bark: [0.05, 0.045, 0.04], clusters: 9 }, rnd);
+}
+scene.add(trees.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), "bank-trees"));
+
+// ---- the four landmarks -----------------------------------------------------------
+log("landmarks");
+const white = new Soup();
+// Oriental Pearl Tower
+const PX = 874, PZ = 33, PY = GROUND_E;
+{
+  const cols = [0, 1, 2].map((k) => (k / 3) * Math.PI * 2 + Math.PI / 2);
+  for (const a of cols) {
+    const cx = PX + Math.cos(a) * 9, cz = PZ + Math.sin(a) * 9;
+    tube(white, [[cx, PY - 1, cz], [cx, PY + 150, cz], [cx, PY + 292, cz]], 4.5, [0.62, 0.6, 0.6], 16);
+    // inclined legs from the ground to the lower sphere
+    const fx = PX + Math.cos(a + Math.PI / 3) * 62, fz = PZ + Math.sin(a + Math.PI / 3) * 62;
+    tube(white, [[fx, PY - 1, fz], [PX + Math.cos(a + Math.PI / 3) * 14, PY + 80, PZ + Math.sin(a + Math.PI / 3) * 14]], 3.4, [0.6, 0.58, 0.58], 14);
+  }
+  tube(white, [[PX, PY + 290, PZ], [PX, PY + 350, PZ], [PX, PY + 410, PZ], [PX, PY + 468, PZ]], (i) => [4.2, 3.0, 1.6, 0.4][i], [0.7, 0.7, 0.7], 12, true);
+  for (const y of [358, 380, 400, 420]) tube(white, [[PX, PY + y, PZ], [PX, PY + y + 1.2, PZ]], 3.4 - (y - 358) * 0.03, [0.75, 0.75, 0.75], 12);
+}
+// spheres: rose glass with a lattice of LEDs
+function ledSphereTexture(): THREE.DataTexture {
+  const S = 512, d = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S * 48, v = y / S * 24;
+    const fu = u - Math.floor(u), fv = v - Math.floor(v);
+    const dot = Math.exp(-((fu - 0.5) ** 2 + (fv - 0.5) ** 2) / 0.02);
+    const band = Math.floor(v) % 3 === 0 ? 0.6 : 0.25;
+    const k = (y * S + x) * 4;
+    const e = Math.min(1, 0.12 + dot * band * 1.6);
+    d[k] = 255 * e; d[k + 1] = 255 * e; d[k + 2] = 255 * e; d[k + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true;
+  return t;
+}
+const pearl = new UVSoup();
+const sphereTile = { w: 160, h: 80 };
+sphere(pearl, PX, PY + 93, PZ, 25, [1, 1, 1], 48, 32, sphereTile);
+sphere(pearl, PX, PY + 263, PZ, 22.5, [1, 1, 1], 48, 32, sphereTile);
+sphere(pearl, PX, PY + 342, PZ, 7.5, [1, 1, 1], 24, 16, sphereTile);
+for (const y of [130, 152, 174, 196, 218]) sphere(pearl, PX, PY + y, PZ, 6, [1, 1, 1], 20, 12, sphereTile);
+for (const k of [0, 1, 2]) { const a = (k / 3) * Math.PI * 2 + Math.PI / 6; sphere(pearl, PX + Math.cos(a) * 30, PY + 12, PZ + Math.sin(a) * 30, 9, [1, 1, 1], 24, 16, sphereTile); }
+scene.add(pearl.mesh(new THREE.MeshStandardMaterial({
+  color: new THREE.Color(0.32, 0.06, 0.12), roughness: 0.18, metalness: 0.5,
+  emissive: new THREE.Color(1.0, 0.25, 0.65), emissiveMap: ledSphereTexture(), emissiveIntensity: 1.4,
+}), "pearl-spheres"));
+// faint uplight on the columns
+scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: new THREE.Color(0.55, 0.6, 0.75), emissiveIntensity: 0.22 }), "pearl-columns"));
+
+// Jin Mao: stepped tiers like a pagoda, crown lit gold
+{
+  const [jx, jz] = [1425, 255];
+  const rot = 0.12;
+  const chamfer = (s: number): [number, number][] => {
+    const h = s / 2, c = s * 0.18;
+    const p: [number, number][] = [[-h + c, -h], [h - c, -h], [h, -h + c], [h, h - c], [h - c, h], [-h + c, h], [-h, h - c], [-h, -h + c]];
+    return p.map(([a, b]) => [jx + a * Math.cos(rot) - b * Math.sin(rot), jz + a * Math.sin(rot) + b * Math.cos(rot)]);
+  };
+  prism(towers[2], chamfer(78), GROUND_E - 0.5, GROUND_E + 26, [0.5, 0.5, 0.52], tileOf(2), roofs, [0.15, 0.15, 0.15]);
+  const tiers: [number, number, number][] = [[26, 200, 53], [200, 248, 48], [248, 286, 44], [286, 316, 40], [316, 340, 36], [340, 358, 32], [358, 371, 28], [371, 381, 24], [381, 389, 20]];
+  for (const [y0, y1, s] of tiers) {
+    prism(towers[5], chamfer(s), GROUND_E + y0, GROUND_E + y1, [0.5, 0.48, 0.45], tileOf(5, 13), roofs, [0.2, 0.2, 0.2]);
+    prism(roofs, chamfer(s + 3), GROUND_E + y1 - 0.8, GROUND_E + y1 + 0.4, [0.35, 0.35, 0.37]);
+    outline(chamfer(s + 3.2), GROUND_E + y1 + 0.2, 3, y0 >= 248 ? 0.45 : 0.3);
+  }
+  loft(roofs, (t) => chamfer(18 * (1 - t) + 2), (t) => GROUND_E + 389 + t * 10, 3, [0.4, 0.4, 0.42]);
+  tube(roofs, [[jx, GROUND_E + 399, jz], [jx, GROUND_E + 421, jz]], (i) => (i === 0 ? 1.6 : 0.25), [0.6, 0.6, 0.62], 8, true);
+}
+
+// Shanghai World Financial Center: a square prism cut by two sweeping arcs, with the trapezoid opening at the top
+{
+  const [sx, sz] = [1596, 555];
+  const D = 41; // half diagonal
+  const f = (t: number) => Math.pow(t, 1.35);
+  const ring = (t: number): [number, number][] => {
+    const w = D * (1 - 0.88 * f(t));
+    return [[sx, sz - D], [sx + w, sz], [sx, sz + D], [sx - w, sz]];
+  };
+  const top = 492, cut = 438;
+  loft(towers[1], ring, (t) => GROUND_E - 0.5 + t * cut, 40, [0.82, 0.86, 0.9], tileOf(1, 31));
+  const w = D * (1 - 0.88 * f(1)) + 0.01;
+  // prongs either side of the opening and the bridge over it
+  for (const s of [-1, 1]) {
+    const za = sz + s * D, zb = sz + s * 24;
+    prism(towers[1], [[sx - w, za], [sx + w, za], [sx + w, zb], [sx - w, zb]], GROUND_E + cut, GROUND_E + top - 10, [0.82, 0.86, 0.9], tileOf(1, 5), roofs, [0.3, 0.3, 0.32]);
+  }
+  prism(towers[1], [[sx - w, sz - D], [sx + w, sz - D], [sx + w, sz + D], [sx - w, sz + D]], GROUND_E + top - 10, GROUND_E + top, [0.82, 0.86, 0.9], tileOf(1, 9), roofs, [0.3, 0.3, 0.32]);
+  // blue LED edges around the opening
+  for (const x of [sx - w - 0.2, sx + w + 0.2]) {
+    const pts: V3[] = [[x, GROUND_E + cut, sz - 24], [x, GROUND_E + top - 10, sz - 24], [x, GROUND_E + top - 10, sz + 24], [x, GROUND_E + cut, sz + 24], [x, GROUND_E + cut, sz - 24]];
+    for (let i = 0; i < 4; i++) beam(leds[1], pts[i], pts[i + 1], 0.5, 0.5, [1, 1, 1]);
+  }
+}
+
+// Shanghai Tower: a rounded triangle that twists 120 degrees and tapers as it rises, with a notch up one corner
+{
+  const [tx, tz] = [1425, 722];
+  const R0 = 41, HT = 632, M = 72;
+  const twist = (t: number) => (t * 120 * Math.PI) / 180 + 0.4;
+  const radius = (t: number) => R0 * (1 - 0.46 * t - 0.12 * t * t);
+  const ring = (t: number): [number, number][] => {
+    const pts: [number, number][] = [];
+    const rot = twist(t), R = radius(Math.min(t, 0.93));
+    for (let k = 0; k < M; k++) {
+      const a = (k / M) * Math.PI * 2;
+      let r = R * (1 + 0.1 * Math.cos(3 * (a - rot)));
+      const dn = Math.atan2(Math.sin(a - rot), Math.cos(a - rot));
+      r *= 1 - 0.09 * Math.exp(-((dn / 0.07) ** 2));
+      pts.push([tx + Math.cos(a) * r, tz + Math.sin(a) * r]);
+    }
+    return pts;
+  };
+  loft(towers[4], ring, (t) => GROUND_E - 0.5 + t * (HT - 50), 90, [0.85, 0.92, 0.98], tileOf(4, 7), false);
+  // crown: the outer skin rises past the roof and narrows
+  loft(roofs, (t) => ring(1).map(([x, z]) => [tx + (x - tx) * (1 - 0.25 * t), tz + (z - tz) * (1 - 0.25 * t)] as [number, number]), (t) => GROUND_E + HT - 50 + t * 50, 6, [0.32, 0.36, 0.4]);
+  // lit seam spiralling up the notch
+  const seam: V3[] = [];
+  for (let i = 0; i <= 80; i++) {
+    const t = (i / 80) * 0.97;
+    const rot = twist(t), R = radius(Math.min(t, 0.93)) * (1 + 0.1) * (1 - 0.09) + 0.4;
+    seam.push([tx + Math.cos(rot) * R, GROUND_E + t * (HT - 50), tz + Math.sin(rot) * R]);
+  }
+  tube(leds[0], seam, 0.6, [1, 1, 1], 6);
+  // zone bands every 15 floors
+  for (let z = 1; z < 9; z++) {
+    const t = z / 9;
+    const pts = ring(t).map(([x, zz]) => [tx + (x - tx) * 1.012, tz + (zz - tz) * 1.012] as [number, number]);
+    for (let i = 0; i < pts.length; i += 3) {
+      const a = pts[i], b = pts[(i + 3) % pts.length];
+      beam(leds[0], [a[0], GROUND_E + t * (HT - 50), a[1]], [b[0], GROUND_E + t * (HT - 50), b[1]], 0.25, 0.25, [1, 1, 1]);
+    }
+  }
+}
+
+// convention center globes by the river
+for (const [gx, gz, gr] of [[560, -170, 25], [610, -150, 19]]) {
+  sphere(pearl, gx, GROUND_E + 30 + gr, gz, gr, [1, 1, 1], 36, 24, sphereTile);
+  prism(towers[2], rect(gx, gz, 70, 60), GROUND_E - 0.5, GROUND_E + 30, [0.6, 0.58, 0.55], tileOf(2), roofs, [0.15, 0.15, 0.15]);
+}
+
+for (let i = 0; i < facades.length; i++) scene.add(towers[i].mesh(facades[i].material, "towers-" + i));
+scene.add(roofs.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }), "roofs"));
+leds.forEach((s, i) => { if (s.count) scene.add(s.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(...ledColors[i]), emissiveIntensity: 3.5 }), "led-" + i)); });
+scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.82, 0.6), emissiveIntensity: 6 }), "bank-lights"));
+
+// Puxi across the bend and far Pudong: low lit blocks on the horizon
+{
+  for (let i = 0; i < 260; i++) {
+    const x = 400 + rnd() * 5000, z = -900 - rnd() * 3000;
+    const h = 15 + rnd() * 60 + (rnd() < 0.15 ? 80 : 0);
+    const fi = 2 + Math.floor(rnd() * 2);
+    const k = 0.4 + rnd() * 0.3;
+    prism(towers[fi], rect(x, z, 20 + rnd() * 25, 20 + rnd() * 30, rnd()), GROUND_E - 0.5, GROUND_E + h, [k, k, k], tileOf(fi, rnd() * 80), roofs, [0.1, 0.1, 0.1]);
+  }
+}
+
+// ---- boats on the river ---------------------------------------------------------
+{
+  const hull = new Soup(), cabins = new UVSoup();
+  const boatLights = new Soup();
+  for (const [bx, bz, L, dir] of [[260, -40, 52, 1], [190, 120, 40, -1], [370, 70, 58, 1], [125, -10, 30, 1]]) {
+    const B = L * 0.2;
+    const pts: [number, number][] = [[bx - B / 2, bz - L / 2], [bx + B / 2, bz - L / 2], [bx + B / 2, bz + L / 2 - B * 0.6], [bx, bz + L / 2 * (dir > 0 ? 1 : 1)], [bx - B / 2, bz + L / 2 - B * 0.6]];
+    prism(hull, pts, -0.8, 1.6, [0.05, 0.05, 0.06], undefined, hull, [0.2, 0.18, 0.15]);
+    for (let deck = 0; deck < 2; deck++) {
+      const shrink = 1 - deck * 0.15;
+      prism(cabins, rect(bx, bz - L * 0.05, B * 0.86 * shrink, L * 0.72 * shrink), 1.6 + deck * 2.8, 1.6 + (deck + 1) * 2.8, [0.9, 0.9, 0.9], tileOf(2, rnd() * 50), roofs, [0.2, 0.2, 0.2]);
+      outline(rect(bx, bz - L * 0.05, B * 0.9 * shrink, L * 0.74 * shrink), 1.6 + (deck + 1) * 2.8, [3, 2, 1][Math.floor(rnd() * 3)], 0.15);
+    }
+    sphere(boatLights, bx, 9, bz - L * 0.3, 0.2, [1, 1, 1], 6, 4);
+  }
+  scene.add(hull.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), "hulls"));
+  scene.add(cabins.mesh(facades[2].material, "cabins"));
+  scene.add(boatLights.mesh(new THREE.MeshStandardMaterial({ color: 0, emissive: new THREE.Color(1, 0.9, 0.8), emissiveIntensity: 8 }), "boat-lights"));
+}
+
+// ---- camera and render ------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true, antialias: false });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.toneMapping = THREE.AgXToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const cam = new PhysicalCamera(Number(params.get("fov") ?? 40), W / H, 0.1, 20000);
+const camPos = new THREE.Vector3(WALL_X - 1.4, PROM_Y + 1.65, camZ);
+cam.position.copy(camPos);
+const bearing = (Number(params.get("bearing") ?? 103) * Math.PI) / 180;
+const pitch = (Number(params.get("pitch") ?? 5) * Math.PI) / 180;
+cam.lookAt(camPos.x + Math.sin(bearing) * 1000, camPos.y + Math.tan(pitch) * 1000, camPos.z - Math.cos(bearing) * 1000);
+cam.fStop = 5.6;
+cam.focusDistance = 900;
+cam.apertureBlades = 6;
+cam.updateMatrixWorld();
+
+const photo = new PhotoRenderer(renderer, {
+  bounces: Number(params.get("bounces") ?? 4),
+  haze: 3200, hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 2.2),
+  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.12), bloom: Number(params.get("bloom") ?? 0.12),
+});
+log("bvh", scene.children.length, "objects");
+photo.setScene(scene, cam);
+log("ready");
+const w = window as unknown as Record<string, unknown>;
+w.sample = (k: number) => {
+  const s = performance.now();
+  photo.sample(k);
+  photo.present();
+  const gl = renderer.getContext(); const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  return [photo.samples, ((performance.now() - s) / k).toFixed(0)];
+};
+w.physiaReady = true;

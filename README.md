@@ -180,9 +180,18 @@ For stills that need to pass as photographs, Physia can path trace the scene ins
 - a physically based sky, integrated from Rayleigh and Mie scattering, with sunlit clouds, used as both background and light
 - terrain meshed on a grid whose cells grow with distance, from 25 cm at your feet to tens of metres at the horizon, colored by slope, height and wetness
 - conifers grown whorl by whorl with drooping, upturned branch fronds, birches with leaf clusters, curved grass blades, reeds and lumpy stones, each with its own size, lean, gaps and color
-- a finishing pass with aerial perspective that thins with altitude, a firefly clamp, edge-aware denoising, AgX tone mapping, a vignette and film grain
+- city pieces: facade textures drawn per window (curtain wall glass, office stone, residential, stucco) with blinds, reveals, rain streaks and optional lit interiors, plus builders for prisms, lofted and twisting towers, spheres, tubes and beams, all with UVs in metres so one facade tiles any building
+- ground fog ray marched once per view, with a billowing top and sunlit edges, and ozone in the sky model so twilight skies keep their blue
+- a finishing pass with aerial perspective that thins with altitude, a firefly clamp, edge-aware denoising, lens glare, AgX tone mapping, a vignette and film grain
 
-Distant forest is drawn as a canopy surface instead of individual trees, which is what a camera resolves at that range anyway. On a laptop GPU a 720p frame converges in seconds; in software rendering it takes about half a second per sample per 100k pixels. See `demo/pt/lake.ts` (open `/pt/index.html`).
+```ts
+const glass = Photo.facade("glass", { seed: 3, lit: 0.3 });          // night: 30% of windows lit
+const towers = new Photo.UVSoup();
+Photo.prism(towers, Photo.rect(x, z, 40, 30), 0, 180, [1, 1, 1], { w: glass.tileW, h: glass.tileH });
+scene.add(towers.mesh(glass.material, "towers"));
+```
+
+Distant forest is drawn as a canopy surface instead of individual trees, which is what a camera resolves at that range anyway. On a laptop GPU a 720p frame converges in seconds; in software rendering it takes about half a second per sample per 100k pixels. Three scenes ship: the lake (`demo/pt/lake.ts`, `/pt/index.html`), the Golden Gate at sunset from the Marin Headlands with a fog bank rolling in (`demo/pt/sf.ts`, `/pt/sf.html`) and Lujiazui from the Bund at blue hour (`demo/pt/shanghai.ts`, `/pt/shanghai.html`).
 
 ## Hardware adaptive quality
 

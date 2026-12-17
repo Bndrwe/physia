@@ -52,6 +52,8 @@ export interface WarpedGridOptions {
   resolution: number;
   /** Cell size at the focus, metres. */
   near: number;
+  /** Turn the grid about the focus so its far edge lies along this heading (radians, 0 = -z). */
+  yaw?: number;
 }
 
 /** Map u in [-1, 1] to a distance that grows like near*u*N near 0 and reaches extent at 1. */
@@ -75,10 +77,12 @@ export function terrainMesh(height: HeightFn, color: ColorFn, o: WarpedGridOptio
     const zFrac = behind / (behind + o.extent);
     const uz = v < zFrac ? -(1 - v / zFrac) : (v - zFrac) / (1 - zFrac);
     const dz = uz < 0 ? warp(uz, o.near, N * zFrac, behind) : warp(uz, o.near, N * (1 - zFrac), o.extent);
-    const z = o.focus[1] - dz;
+    const cy = Math.cos(o.yaw ?? 0), sy = Math.sin(o.yaw ?? 0);
     for (let i = 0; i < N; i++) {
       const ux = (i / (N - 1)) * 2 - 1;
-      const x = o.focus[0] + warp(ux, o.near, N, o.extent);
+      const lx = warp(ux, o.near, N, o.extent), lz = -dz;
+      const x = o.focus[0] + cy * lx + sy * lz;
+      const z = o.focus[1] - sy * lx + cy * lz;
       const k = (j * N + i) * 3;
       const y = height(x, z);
       pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;

@@ -19,6 +19,34 @@ export interface PhotoOptions {
   vignette?: number;
   /** Edge-aware smoothing of leftover sample noise, 0 = off. */
   denoise?: number;
+  /** Color saturation before tone mapping (AgX mutes color; 1 = unchanged). */
+  saturation?: number;
+  /** Low ground fog, ray marched once per view through a noise field. */
+  fog?: FogOptions;
+  /** Lens glare: how much of each pixel's light spreads into a soft halo (0 = off, 0.03 is subtle). */
+  bloom?: number;
+}
+
+export interface FogOptions {
+  /** Extinction per metre at the fog's base. */
+  density: number;
+  /** Height in metres over which density falls by 1/e. */
+  falloff: number;
+  /** No fog above this height. */
+  top: number;
+  /** Size of the fog's billows in metres. */
+  scale: number;
+  /** 0..1, how much of the area the fog covers. */
+  coverage?: number;
+  /** Ambient light on the fog (linear, scene units). */
+  ambient: THREE.Color;
+  sunDirection?: THREE.Vector3;
+  sunColor?: THREE.Color;
+  /** Fog thickens toward this horizontal direction (x, z) ... */
+  toward?: [number, number];
+  /** ... over this many metres around `origin` along it. */
+  span?: number;
+  origin?: [number, number];
 }
 
 export class PhotoRenderer {
@@ -28,6 +56,11 @@ export class PhotoRenderer {
   private quad: FullScreenQuad;
   private composite: THREE.ShaderMaterial;
   private camera: THREE.PerspectiveCamera | null = null;
+  private fogTarget: THREE.WebGLRenderTarget | null = null;
+  private bloomDown: THREE.WebGLRenderTarget[] = [];
+  private bloomUp: THREE.WebGLRenderTarget[] = [];
+  private downQuad: FullScreenQuad | null = null;
+  private upQuad: FullScreenQuad | null = null;
 
   constructor(readonly renderer: THREE.WebGLRenderer, readonly options: PhotoOptions = {}) {
     const pt = new WebGLPathTracer(renderer);
@@ -64,12 +97,19 @@ export class PhotoRenderer {
         uSeed: { value: 0 },
         uDenoise: { value: options.denoise ?? 0.6 },
         uTexel: { value: new THREE.Vector2(1, 1) },
+        tFog: { value: null },
+        uFog: { value: 0 },
+        uSat: { value: options.saturation ?? 1 },
+        tBloom: { value: null },
+        uBloom: { value: 0 },
       },
       vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tColor; uniform sampler2D tDist; uniform sampler2D tSky;
         uniform mat4 uInvProj; uniform mat4 uCamWorld; uniform vec3 uCamPos;
         uniform float uHaze, uHazeColor, uExposure, uGrain, uVignette, uSeed, uDenoise; uniform vec2 uTexel;
+        uniform sampler2D tFog; uniform float uFog; uniform float uSat;
+        uniform sampler2D tBloom; uniform float uBloom;
         varying vec2 vUv;
         vec2 equirect(vec3 d){ return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
         float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -102,7 +142,11 @@ export class PhotoRenderer {
             vec3 sky = texture2D(tSky, equirect(normalize(vec3(dir.x, max(dir.y, 0.015), dir.z)))).rgb;
             col = col * T + sky * uHazeColor * (1.0 - T);
           }
+          if (uFog > 0.5) { vec4 fg = texture2D(tFog, vUv); col = col * fg.a + fg.rgb; }
+          if (uBloom > 0.0) col = mix(col, texture2D(tBloom, vUv).rgb, uBloom);
           col *= uExposure;
+          float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+          col = max(vec3(0.0), mix(vec3(lum), col, uSat));
           vec2 q = vUv - 0.5;
           col *= 1.0 - uVignette * dot(q, q) * 2.2;
           gl_FragColor = vec4(col, 1.0);
@@ -132,6 +176,94 @@ export class PhotoRenderer {
     r.setRenderTarget(null);
     scene.overrideMaterial = null;
     scene.background = prevBg;
+    if (this.options.fog) this.renderFog(camera, this.options.fog);
+  }
+
+  private renderFog(cam: THREE.PerspectiveCamera, f: FogOptions): void {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.fogTarget = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.FloatType, format: THREE.RGBAFormat });
+    const toward = f.toward ?? [0, 0];
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDist: { value: this.distTarget.texture },
+        uInvProj: { value: cam.projectionMatrixInverse.clone() },
+        uCamWorld: { value: cam.matrixWorld.clone() },
+        uCamPos: { value: new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld) },
+        uDensity: { value: f.density }, uFalloff: { value: f.falloff }, uTop: { value: f.top }, uScale: { value: f.scale },
+        uCoverage: { value: f.coverage ?? 0.5 },
+        uAmbient: { value: f.ambient },
+        uSunDir: { value: (f.sunDirection ?? new THREE.Vector3(0, 1, 0)).clone().normalize() },
+        uSunColor: { value: f.sunColor ?? new THREE.Color(0, 0, 0) },
+        uToward: { value: new THREE.Vector2(toward[0], toward[1]) },
+        uSpan: { value: f.span ?? 1 },
+        uOrigin: { value: new THREE.Vector2(...(f.origin ?? [0, 0])) },
+      },
+      vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDist; uniform mat4 uInvProj; uniform mat4 uCamWorld; uniform vec3 uCamPos;
+        uniform float uDensity, uFalloff, uTop, uScale, uCoverage, uSpan;
+        uniform vec3 uAmbient, uSunDir, uSunColor; uniform vec2 uToward, uOrigin;
+        varying vec2 vUv;
+        float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        float fbm(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vn(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+        float fbm2(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vn(vec3(p, 0.37 * float(i))); p = p * 2.07 + 5.3; a *= 0.5; } return s; }
+        // a fog bank with a billowing top: thick inside, soft at the surface, thinning away from where it rolls in
+        float dens(vec3 p){
+          if (p.y > uTop || p.y < -2.0) return 0.0;
+          float g = 1.0;
+          if (dot(uToward, uToward) > 0.0) g = clamp(0.5 + dot(p.xz - uOrigin, normalize(uToward)) / uSpan, 0.0, 1.0);
+          float top = uTop * (g * 1.3 - 0.3 + (fbm2(p.xz / uScale) - 0.5) * 1.1 * uCoverage + (fbm2(p.xz / (uScale * 0.22) + 9.0) - 0.5) * 0.35);
+          if (top <= 0.0) return 0.0;
+          float puff = fbm(p / (uScale * 0.12));
+          float edge = smoothstep(top + 2.0, top - uFalloff, p.y + (puff - 0.5) * uFalloff * 1.6);
+          return uDensity * edge * (0.6 + 0.8 * puff);
+        }
+        void main(){
+          float dist = texture2D(tDist, vUv).r;
+          vec4 v = uInvProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+          vec3 dir = normalize((uCamWorld * vec4(v.xyz / v.w, 0.0)).xyz);
+          float tmax = dist > 0.0 ? dist : 40000.0;
+          float t0 = 0.0, t1 = tmax;
+          if (uCamPos.y > uTop) {
+            if (dir.y >= -1e-4) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+            t0 = (uTop - uCamPos.y) / dir.y;
+          }
+          if (dir.y > 1e-4) t1 = min(t1, (uTop - uCamPos.y) / dir.y);
+          if (t1 <= t0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+          const int N = 128;
+          float dt = (t1 - t0) / float(N);
+          float T = 1.0; vec3 S = vec3(0.0);
+          float mu = dot(dir, uSunDir);
+          float phase = 0.35 + 0.65 * pow(max(mu, 0.0), 6.0) * 3.0 + 0.15 * mu;
+          float j = 0.5;
+          for (int i = 0; i < N; i++) {
+            float t = t0 + (float(i) + j) * dt;
+            vec3 p = uCamPos + dir * t;
+            float d = dens(p);
+            if (d <= 0.0) continue;
+            // light reaching this point: sun dimmed by the fog above it, plus ambient
+            float above = dens(p + uSunDir * 8.0) * 8.0 + dens(p + uSunDir * 25.0) * 17.0 + dens(p + uSunDir * 70.0) * 45.0;
+            vec3 L = uAmbient + uSunColor * phase * exp(-above);
+            float a = 1.0 - exp(-d * dt);
+            S += T * a * L;
+            T *= 1.0 - a;
+            if (T < 0.01) break;
+          }
+          gl_FragColor = vec4(S, T);
+        }`,
+    });
+    const q = new FullScreenQuad(mat);
+    const r = this.renderer;
+    r.setRenderTarget(this.fogTarget);
+    q.render(r);
+    r.setRenderTarget(null);
+    q.dispose();
+    mat.dispose();
+    this.composite.uniforms.tFog.value = this.fogTarget.texture;
+    this.composite.uniforms.uFog.value = 1;
   }
 
   get samples(): number { return this.pathTracer.samples; }
@@ -151,7 +283,83 @@ export class PhotoRenderer {
     u.uSeed.value = (u.uSeed.value + 17.13) % 1000;
     const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     u.uTexel.value.set(1 / sz.x, 1 / sz.y);
+    if ((this.options.bloom ?? 0) > 0) {
+      u.tBloom.value = this.renderBloom(this.pathTracer.target.texture, sz);
+      u.uBloom.value = this.options.bloom;
+    }
     this.renderer.setRenderTarget(null);
     this.quad.render(this.renderer);
+  }
+
+  /** Downsample the frame to 1/64 size and back up with a tent filter: a wide, smooth glare kernel. */
+  private renderBloom(src: THREE.Texture, size: THREE.Vector2): THREE.Texture {
+    const r = this.renderer;
+    const LEVELS = 6;
+    if (!this.downQuad) {
+      const vs = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+      // 13-tap downsample; the first level weights by 1/(1+luma) so lone fireflies do not bloom
+      this.downQuad = new FullScreenQuad(new THREE.ShaderMaterial({
+        uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uKaris: { value: 0 } },
+        vertexShader: vs,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uKaris; varying vec2 vUv;
+          vec3 t(vec2 o){ return texture2D(tSrc, vUv + o * uTexel).rgb; }
+          vec4 w(vec3 c){ float k = uKaris > 0.5 ? 1.0 / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722))) : 1.0; return vec4(c * k, k); }
+          void main(){
+            vec4 a = w(t(vec2(-1.0,-1.0))) + w(t(vec2(1.0,-1.0))) + w(t(vec2(-1.0,1.0))) + w(t(vec2(1.0,1.0)));
+            vec4 b = w(t(vec2(-2.0,-2.0))) + w(t(vec2(0.0,-2.0))) + w(t(vec2(-2.0,0.0))) + w(t(vec2(0.0,0.0)));
+            vec4 c = w(t(vec2(2.0,-2.0))) + w(t(vec2(2.0,0.0))) + w(t(vec2(0.0,0.0))) + w(t(vec2(0.0,-2.0)));
+            vec4 d = w(t(vec2(-2.0,2.0))) + w(t(vec2(0.0,2.0))) + w(t(vec2(-2.0,0.0))) + w(t(vec2(0.0,0.0)));
+            vec4 e = w(t(vec2(2.0,2.0))) + w(t(vec2(0.0,2.0))) + w(t(vec2(2.0,0.0))) + w(t(vec2(0.0,0.0)));
+            vec4 s = a * 0.125 + (b + c + d + e) * 0.03125;
+            gl_FragColor = vec4(s.rgb / s.a, 1.0);
+          }`,
+        depthTest: false, depthWrite: false,
+      }));
+      this.upQuad = new FullScreenQuad(new THREE.ShaderMaterial({
+        uniforms: { tLow: { value: null }, tHigh: { value: null }, uTexel: { value: new THREE.Vector2() } },
+        vertexShader: vs,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D tLow; uniform sampler2D tHigh; uniform vec2 uTexel; varying vec2 vUv;
+          vec3 t(vec2 o){ return texture2D(tLow, vUv + o * uTexel).rgb; }
+          void main(){
+            vec3 s = t(vec2(0.0)) * 4.0 + (t(vec2(-1.0,0.0)) + t(vec2(1.0,0.0)) + t(vec2(0.0,-1.0)) + t(vec2(0.0,1.0))) * 2.0
+              + t(vec2(-1.0,-1.0)) + t(vec2(1.0,-1.0)) + t(vec2(-1.0,1.0)) + t(vec2(1.0,1.0));
+            // each coarser level is wider and dimmer, which approximates a lens's long glare tail
+            gl_FragColor = vec4(mix(texture2D(tHigh, vUv).rgb, s / 16.0, 0.6), 1.0);
+          }`,
+        depthTest: false, depthWrite: false,
+      }));
+      let w = size.x, h = size.y;
+      for (let i = 0; i < LEVELS; i++) {
+        w = Math.max(1, Math.floor(w / 2)); h = Math.max(1, Math.floor(h / 2));
+        const opts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+        this.bloomDown.push(new THREE.WebGLRenderTarget(w, h, opts));
+        if (i < LEVELS - 1) this.bloomUp.push(new THREE.WebGLRenderTarget(w, h, opts));
+      }
+    }
+    const dm = this.downQuad.material as THREE.ShaderMaterial;
+    let prev: THREE.Texture = src, pw = size.x, ph = size.y;
+    for (let i = 0; i < LEVELS; i++) {
+      dm.uniforms.tSrc.value = prev;
+      dm.uniforms.uTexel.value.set(1 / pw, 1 / ph);
+      dm.uniforms.uKaris.value = i === 0 ? 1 : 0;
+      const t = this.bloomDown[i];
+      r.setRenderTarget(t);
+      this.downQuad.render(r);
+      prev = t.texture; pw = t.width; ph = t.height;
+    }
+    const um = this.upQuad!.material as THREE.ShaderMaterial;
+    let low = this.bloomDown[LEVELS - 1];
+    for (let i = LEVELS - 2; i >= 0; i--) {
+      um.uniforms.tLow.value = low.texture;
+      um.uniforms.tHigh.value = this.bloomDown[i].texture;
+      um.uniforms.uTexel.value.set(1 / low.width, 1 / low.height);
+      r.setRenderTarget(this.bloomUp[i]);
+      this.upQuad!.render(r);
+      low = this.bloomUp[i];
+    }
+    r.setRenderTarget(null);
+    return low.texture;
   }
 }
