@@ -12,7 +12,11 @@
       "import": "./dist/physia.js"
     }
   },
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "sideEffects": false,
   "scripts": {
     "dev": "vite",
@@ -21,15 +25,37 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
-  "keywords": ["3d", "three", "threejs", "webgl", "webgpu", "procedural", "photoreal", "pbr", "sdf", "terrain", "ai", "llm"],
+  "keywords": [
+    "3d",
+    "three",
+    "threejs",
+    "webgl",
+    "webgpu",
+    "procedural",
+    "photoreal",
+    "pbr",
+    "sdf",
+    "terrain",
+    "ai",
+    "llm"
+  ],
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/bndrwe/physia.git" },
-  "peerDependencies": { "three": ">=0.170.0" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bndrwe/physia.git"
+  },
+  "peerDependencies": {
+    "three": ">=0.170.0"
+  },
   "devDependencies": {
     "@types/three": "^0.187.0",
     "three": "^0.187.0",
     "typescript": "^5.9.3",
     "vite": "^8.0.0",
     "vitest": "^5.0.0"
+  },
+  "dependencies": {
+    "three-gpu-pathtracer": "0.0.28",
+    "three-mesh-bvh": "^0.10.1"
   }
 }

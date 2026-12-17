@@ -28,3 +28,5 @@ import { synthesize, toWav } from "./audio/Sound";
 export type { SoundOptions } from "./audio/Sound";
 /** Stereo sound made from a scene's own motion: wind, water, rain, engines. */
 export const Sound = { synthesize, toWav };
+/** Path traced stills: physical sky, distance-graded terrain, grown trees, stones, haze and film finish. */
+export * as Photo from "./photo/index";

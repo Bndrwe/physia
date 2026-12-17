@@ -161,6 +161,29 @@ const wav = Sound.toWav(left, right, sampleRate);
 
 Sound is synthesized from the scene, with no recordings: wind is filtered noise whose loudness follows the same gusts that bend the grass at the listener, rain is thousands of tiny drop transients, water laps in slow swells, and moving sources are attenuated and panned from where they are relative to the camera at every moment.
 
+## Photo mode (path traced)
+
+```ts
+import { Photo } from "physia";
+const sky = Photo.skyTexture({ sun, turbidity: 2.2, clouds });       // single scattering Rayleigh + Mie sky
+const ground = Photo.terrainMesh(height, color, { focus: [x, z], extent: 9000, resolution: 900, near: 0.25 });
+const trees = new Photo.Soup();
+Photo.conifer(trees, x, y, z, { height: 24, color: [0.03, 0.05, 0.03] }, rand);
+const photo = new Photo.PhotoRenderer(renderer, { haze: 26000, exposure: 2 });
+photo.setScene(scene, camera);
+photo.sample(80);   // average 80 path traced samples
+photo.present();    // haze, AgX, vignette, grain, light denoise
+```
+
+For stills that need to pass as photographs, Physia can path trace the scene instead of rasterizing it. Light bounces between surfaces, sun shadows are soft from the sun's real size, water reflects the whole world rather than a screen-space copy, and the sky lights the shade with its own blue. The renderer is [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) on WebGL; Physia adds the code-made content it traces:
+
+- a physically based sky, integrated from Rayleigh and Mie scattering, with sunlit clouds, used as both background and light
+- terrain meshed on a grid whose cells grow with distance, from 25 cm at your feet to tens of metres at the horizon, colored by slope, height and wetness
+- conifers grown whorl by whorl with drooping, upturned branch fronds, birches with leaf clusters, curved grass blades, reeds and lumpy stones, each with its own size, lean, gaps and color
+- a finishing pass with aerial perspective that thins with altitude, a firefly clamp, edge-aware denoising, AgX tone mapping, a vignette and film grain
+
+Distant forest is drawn as a canopy surface instead of individual trees, which is what a camera resolves at that range anyway. On a laptop GPU a 720p frame converges in seconds; in software rendering it takes about half a second per sample per 100k pixels. See `demo/pt/lake.ts` (open `/pt/index.html`).
+
 ## Hardware adaptive quality
 
 `quality` is `"adaptive"` (default), `"low"`, `"medium"`, `"high"` or `"ultra"`.
@@ -195,9 +218,9 @@ Honest notes on where this preview falls short:
 
 - WebGL only through three.js. The WebGPU backend, Rust/WASM compiler and worker based generation in the roadmap are not started.
 - Generation runs on the main thread. The valley takes a few seconds to build on a laptop.
-- Trees seen from a few metres still look like layered cards, so the demo shots keep them back.
-- Only conifers and grass. No broadleaf trees, shrubs or rivers.
-- No WebGPU here: film quality frames use the WebGL path, a few minutes per 1080p frame in software rendering.
+- In the realtime renderer, trees seen from a few metres still look like layered cards, so the demo shots keep them back. Photo mode trees are real geometry.
+- Only conifers, birches and grass. No shrubs or rivers yet.
+- Photo mode is for stills: it needs many seconds per frame even on a GPU, and in software rendering a clean 720p still takes most of an hour. Wind and moving water are not path traced yet.
 - Buildings are lofted shells with shader facades. There are no interiors, balconies or street furniture yet, and city streets read as a grid of lights rather than modelled roads with cars.
 - `onGround` uses the shape's unrotated bounds, so a heavily rotated shape may sit slightly high or low.
 - The `ambientOcclusion` quality flag is reserved; there is no AO pass yet (cavity shading in materials covers some of it).
