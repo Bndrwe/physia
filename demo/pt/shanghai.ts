@@ -210,9 +210,13 @@ const facades: Facade[] = [
   facade("glass", { seed: 37, glass: [0.06, 0.08, 0.12], lit: 0.2, flood: [0.15, 0.45, 1.0] }),
   // 14: the World Financial Center's dark blue-grey glass, few lights on, a faint blue wash
   facade("glass", { seed: 39, glass: [0.07, 0.09, 0.12], lit: 0.07, wash: [0.25, 0.45, 1.0] }),
+  // 15 to 17: more floodlit variants so neighbouring towers don't share one window pattern
+  facade("glass", { seed: 41, glass: [0.09, 0.09, 0.1], lit: 0.25, flood: [1.0, 0.92, 0.78], bays: 20, floors: 44 }),
+  facade("office", { seed: 43, glass: [0.06, 0.05, 0.04], lit: 0.3, flood: [1.0, 0.72, 0.35], bays: 18, floors: 52 }),
+  facade("glass", { seed: 45, glass: [0.08, 0.1, 0.13], lit: 0.18, flood: [0.6, 0.9, 1.0], bays: 28, floors: 40 }),
 ];
 const FLOOD = Number(params.get("flood") ?? 0.6);
-facades.forEach((f, i) => { f.material.emissiveIntensity = Number(params.get("win") ?? 1.0) * (i === 0 || i === 5 || (i >= 8 && i < 14) ? FLOOD : i === 4 ? 0.85 : 1); });
+facades.forEach((f, i) => { f.material.emissiveIntensity = Number(params.get("win") ?? 1.0) * (i === 0 || i === 5 || (i >= 8 && i !== 14) ? FLOOD : i === 4 ? 0.85 : 1); });
 const towers = facades.map(() => new UVSoup());
 const roofs = new Soup();
 const tileOf = (fi: number, u = 0): { w: number; h: number; u: number } => ({ w: facades[fi].tileW, h: facades[fi].tileH, u });
@@ -336,6 +340,31 @@ function finsOn(pts: [number, number][], y0: number, y1: number, spacing: number
     }
   }
 }
+// lit company signs near the tops of towers, facing the river: a dark panel with blocky characters
+const signColors: RGB[] = [[1.0, 0.08, 0.1], [1.0, 0.95, 0.9], [1.0, 0.2, 0.7], [0.2, 0.85, 1.0]];
+const signs = signColors.map(() => new Soup());
+const signBacks = new Soup();
+function signOn(pts: [number, number][], top: number, x: number, z: number): void {
+  const pr = mulberry32(Math.floor(Math.abs(x * 131 + z * 17)) + 7);
+  let mnx = Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [px, pz] of pts) { mnx = Math.min(mnx, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
+  const zc = (z0 + z1) / 2, w = Math.min(0.7 * (z1 - z0), 32), hgt = w * (0.28 + 0.1 * pr());
+  const yt = top - 3, yb = yt - hgt, xf = mnx - 1.2;
+  const ci = Math.floor(pr() * signColors.length);
+  poly(signBacks, [[xf, yb - 0.6, zc - w / 2 - 0.6], [xf, yb - 0.6, zc + w / 2 + 0.6], [xf, yt + 0.6, zc + w / 2 + 0.6], [xf, yt + 0.6, zc - w / 2 - 0.6]], [0.02, 0.02, 0.02], [-1, 0, 0]);
+  const n = 2 + Math.floor(pr() * 3), cw = w / n;
+  for (let c = 0; c < n; c++) {
+    const za = zc - w / 2 + c * cw + cw * 0.12, zb = za + cw * 0.76;
+    const strokes = 3 + Math.floor(pr() * 3);
+    for (let k = 0; k < strokes; k++) {
+      const horiz = pr() < 0.5, th = hgt * 0.16;
+      let q0: number, q1: number, y0: number, y1: number;
+      if (horiz) { q0 = za + pr() * (zb - za) * 0.4; q1 = zb - pr() * (zb - za) * 0.4; y0 = yb + pr() * (hgt - th); y1 = y0 + th; }
+      else { const q = za + pr() * (zb - za - th); q0 = q; q1 = q + th; y0 = yb + pr() * hgt * 0.4; y1 = yt - pr() * hgt * 0.4; }
+      poly(signs[ci], [[xf - 0.2, y0, q0], [xf - 0.2, y0, q1], [xf - 0.2, y1, q1], [xf - 0.2, y1, q0]], [1, 1, 1], [-1, 0, 0]);
+    }
+  }
+}
 const placed: [number, number, number][] = [];
 for (let i = 0; i < 6000 && placed.length < 240; i++) {
   const x = 560 + rnd() * 2600, z = -240 + rnd() * 2200;
@@ -347,9 +376,11 @@ for (let i = 0; i < 6000 && placed.length < 240; i++) {
   // taller toward the core around the three supertalls
   const core = Math.exp(-((x - 1350) ** 2 + (z - 380) ** 2) / (1000 * 1000));
   const h = 35 + 75 * rnd() + 175 * core * Math.pow(rnd(), 0.7);
-  const fi = h > 110 ? [0, 1, 2, 6, 7, 8, 9, 10, 9, 8, 12, 13][Math.floor(rnd() * 12)] : [2, 3, 8, 11, 9, 0, 10, 11][Math.floor(rnd() * 8)];
+  const fi0 = h > 110 ? [0, 1, 2, 6, 7, 8, 9, 10, 9, 8, 12, 13][Math.floor(rnd() * 12)] : [2, 3, 8, 11, 9, 0, 10, 11][Math.floor(rnd() * 8)];
+  const vh = Math.abs(Math.sin(x * 2.71 + z * 1.37));
+  const fi = vh < 0.5 ? ({ 9: 15, 8: 16, 10: 17 } as Record<number, number>)[fi0] ?? fi0 : fi0;
   const k = 0.75 + rnd() * 0.5;
-  const tint: RGB = fi === 2 || fi === 3 || fi === 8 || fi === 11 ? [0.55 * k, 0.53 * k, 0.5 * k] : [k, k, k * 1.05];
+  const tint: RGB = fi === 2 || fi === 3 || fi === 8 || fi === 11 || fi === 16 ? [0.55 * k, 0.53 * k, 0.5 * k] : [k, k, k * 1.05];
   const shape = rnd();
   let pts: [number, number][];
   if (shape < 0.2) {
@@ -422,6 +453,7 @@ for (let i = 0; i < 6000 && placed.length < 240; i++) {
       tube(roofs, [[sx, GROUND_E + h + s1 + s2 + rr - 1, sz], [sx, GROUND_E + h + s1 + s2 + rr + 8, sz]], (i) => (i === 0 ? 0.5 : 0.1), [0.6, 0.6, 0.6], 6, true);
     }
   }
+  if (h > 45 && Math.abs(Math.sin(x * 3.3 + z * 8.9)) < 0.55 && inView(x, z, 24)) signOn(pts, GROUND_E + h, x, z);
 }
 // low riverside blocks between the river walk and the towers, mostly floodlit
 for (let i = 0, n2 = 0; i < 3000 && n2 < 110; i++) {
@@ -436,11 +468,24 @@ for (let i = 0, n2 = 0; i < 3000 && n2 < 110; i++) {
   prism(towers[fi], rect(x, z, r * 2, r * (1.2 + rnd() * 0.8), rnd() * 0.4), GROUND_E - 0.5, GROUND_E + h, [0.55 * k, 0.53 * k, 0.5 * k], tileOf(fi, rnd() * 80), roofs, [0.12, 0.12, 0.12]);
 }
 // low riverside buildings and lit trees along the far bank
-const bankLights = new Soup();
+// warm walkway lamps, with every few in a festival color, and small colored lights in the riverside trees
+const bankColors: RGB[] = [[1, 0.82, 0.6], [1, 0.25, 0.8], [0.25, 0.8, 1], [1, 0.75, 0.15], [0.4, 1, 0.45]];
+const bankSoups = bankColors.map(() => new Soup());
 for (let z = -250; z < 1800; z += 9) {
   const x = bankX(z) + 6;
   if (!pudong(x, z)) continue;
-  sphere(bankLights, x, GROUND_E + 3.2, z, 0.45, [1, 1, 1], 6, 4);
+  const hz = Math.abs(Math.sin(z * 0.917));
+  const ci = hz < 0.62 ? 0 : 1 + Math.floor(((hz - 0.62) / 0.38) * 3.999);
+  sphere(bankSoups[ci], x, GROUND_E + 3.2, z, 0.45, [1, 1, 1], 6, 4);
+}
+{
+  const lr = mulberry32(4242);
+  for (let i = 0; i < 900; i++) {
+    const z = -240 + lr() * 2000, x = bankX(z) + 10 + lr() * 40, y = GROUND_E + 4 + lr() * 9;
+    if (!pudong(x, z)) continue;
+    const c = lr();
+    sphere(bankSoups[c < 0.35 ? 3 : c < 0.6 ? 1 : c < 0.8 ? 4 : 2], x, y, z, 0.32, [1, 1, 1], 5, 3);
+  }
 }
 // the lit handrail along the Pudong riverside walk: a warm line just above the river wall
 const railGlow = new Soup();
@@ -506,7 +551,7 @@ for (const y of [130, 152, 174, 196, 218]) sphere(pearl, PX, PY + y, PZ, 6, [1, 
 for (const k of [0, 1, 2]) { const a = (k / 3) * Math.PI * 2 + Math.PI / 6; sphere(pearl, PX + Math.cos(a) * 30, PY + 12, PZ + Math.sin(a) * 30, 9, [1, 1, 1], 24, 16, sphereTile); }
 scene.add(pearl.mesh(new THREE.MeshStandardMaterial({
   color: new THREE.Color(0.12, 0.05, 0.2), roughness: 0.12, metalness: 0.6,
-  emissive: new THREE.Color(0.55, 0.12, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: Number(params.get("pearl") ?? 1.6),
+  emissive: new THREE.Color(0.62, 0.06, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: Number(params.get("pearl") ?? 2.1),
 }), "pearl-spheres"));
 // lit sections up the three columns between the spheres: the tower's brightest violet-white bands
 const pearlRings = new Soup();
@@ -515,9 +560,9 @@ for (const a of [0, 1, 2].map((k) => (k / 3) * Math.PI * 2 + Math.PI / 2)) {
   for (let y = 124; y < 236; y += 19) tube(pearlRings, [[cx, PY + y, cz], [cx, PY + y + 8, cz]], 4.75, [1, 1, 1], 16);
   for (let y = 20; y < 60; y += 17) tube(pearlRings, [[cx, PY + y, cz], [cx, PY + y + 6, cz]], 4.75, [1, 1, 1], 16);
 }
-scene.add(pearlRings.mesh(new THREE.MeshStandardMaterial({ color: 0x110818, roughness: 0.5, emissive: new THREE.Color(0.8, 0.45, 1.0), emissiveIntensity: Number(params.get("pring") ?? 2.2) }), "pearl-rings"));
+scene.add(pearlRings.mesh(new THREE.MeshStandardMaterial({ color: 0x110818, roughness: 0.5, emissive: new THREE.Color(0.7, 0.15, 1.0), emissiveIntensity: Number(params.get("pring") ?? 2.6) }), "pearl-rings"));
 // violet floodlight on the columns and spire
-scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: new THREE.Color(0.38, 0.06, 1.0), emissiveIntensity: Number(params.get("pcol") ?? 0.3) }), "pearl-columns"));
+scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: new THREE.Color(0.55, 0.06, 1.0), emissiveIntensity: Number(params.get("pcol") ?? 0.9) }), "pearl-columns"));
 
 // Jin Mao: stepped tiers like a pagoda, crown lit gold
 {
@@ -629,6 +674,8 @@ scene.add(stCrown.mesh(new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughne
 for (let i = 0; i < facades.length; i++) scene.add(towers[i].mesh(facades[i].material, "towers-" + i));
 scene.add(arcade.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.85, 0.6), emissiveIntensity: 5 }), "convention-arcade"));
 scene.add(globesC.mesh(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.04, 0.06, 0.07), roughness: 0.06, metalness: 0.85, emissive: new THREE.Color(0.8, 0.95, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: 1.0 }), "convention-globes"));
+signs.forEach((sg, i) => scene.add(sg.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(...signColors[i]), emissiveIntensity: Number(params.get("sign") ?? 3), side: THREE.DoubleSide }), "signs-" + i)));
+scene.add(signBacks.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }), "sign-backs"));
 scene.add(goldCrowns.mesh(new THREE.MeshStandardMaterial({ color: 0x1a1206, roughness: 0.4, metalness: 0.6, emissive: new THREE.Color(1.0, 0.55, 0.14), emissiveIntensity: Number(params.get("gold") ?? 1.1), side: THREE.DoubleSide }), "gold-crowns"));
 scene.add(crowns.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.7, side: THREE.DoubleSide }), "crowns"));
 scene.add(fins.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.6 }), "fins"));
@@ -636,7 +683,7 @@ screenSoups.forEach((ss, i) => { if (ss.count) scene.add(ss.mesh(new THREE.MeshS
 log("screens placed", 8 - screensLeft, "fin tris", fins.idx.length / 3);
 scene.add(roofs.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }), "roofs"));
 leds.forEach((s, i) => { if (s.count) scene.add(s.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(...ledColors[i]), emissiveIntensity: 3.5 }), "led-" + i)); });
-scene.add(bankLights.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.82, 0.6), emissiveIntensity: 6 }), "bank-lights"));
+bankSoups.forEach((b, i) => scene.add(b.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(...bankColors[i]), emissiveIntensity: i === 0 ? 6 : 9 }), "bank-lights-" + i)));
 
 // Puxi across the bend and far Pudong: low lit blocks on the horizon
 {
