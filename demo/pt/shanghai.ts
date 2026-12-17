@@ -75,7 +75,7 @@ function rippleNormals(size: number, rx: number, rz: number): THREE.DataTexture 
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const dx = hs[j * size + ((i + 1) % size)] - hs[j * size + ((i - 1 + size) % size)];
     const dy = hs[((j + 1) % size) * size + i] - hs[((j - 1 + size) % size) * size + i];
-    const nx = -dx * 1.6, ny = -dy * 0.35, l = Math.hypot(nx, ny, 1);
+    const nx = -dx * 1.6, ny = -dy * 0.8, l = Math.hypot(nx, ny, 1);
     const k = (j * size + i) * 4;
     data[k] = (nx / l * 0.5 + 0.5) * 255; data[k + 1] = (ny / l * 0.5 + 0.5) * 255; data[k + 2] = (1 / l * 0.5 + 0.5) * 255; data[k + 3] = 255;
   }
@@ -90,7 +90,7 @@ const river = new THREE.Mesh(
   new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(0.03, 0.027, 0.016), roughness: Number(params.get("wr") ?? 0.06), ior: 1.333,
     // ripples run across the view (along the river), which stretches reflections into vertical streaks
-    normalMap: rippleNormals(512, 800, 300), normalScale: new THREE.Vector2(Number(params.get("ns") ?? 0.07), Number(params.get("ns") ?? 0.07)),
+    normalMap: rippleNormals(512, 800, 300), normalScale: new THREE.Vector2(Number(params.get("ns") ?? 0.1), Number(params.get("ns") ?? 0.1)),
   }),
 );
 scene.add(river);
@@ -307,6 +307,17 @@ function slopedCap(pts: [number, number][], y0: number, rise: number, dir: [numb
   }
   poly(crowns, pts.map(([px, pz], i) => [px, yt[i], pz] as V3), glass, [0, 1, 0]);
 }
+/** A floodlit pyramid roof: each face glows gold from lights at its base, with a mast on the apex. */
+const goldCrowns = new Soup();
+function pyramidCap(pts: [number, number][], y0: number, rise: number): void {
+  let cx = 0, cz = 0; for (const [px, pz] of pts) { cx += px; cz += pz; } cx /= pts.length; cz /= pts.length;
+  const apex: V3 = [cx, y0 + rise, cz];
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i], [bx2, bz2] = pts[(i + 1) % pts.length];
+    poly(goldCrowns, [[ax, y0, az], [bx2, y0, bz2], apex], [1, 1, 1], [(ax + bx2) / 2 - cx, rise * 0.5, (az + bz2) / 2 - cz]);
+  }
+  tube(roofs, [[cx, y0 + rise - 1, cz], [cx, y0 + rise + 6 + rise * 0.5, cz]], (i) => (i === 0 ? 0.6 : 0.12), [0.6, 0.6, 0.6], 6, true);
+}
 /** Vertical aluminium fins proud of each flat face, so the fronts have depth and catch light. */
 function finsOn(pts: [number, number][], y0: number, y1: number, spacing: number): void {
   let cx = 0, cz = 0; for (const [px, pz] of pts) { cx += px; cz += pz; } cx /= pts.length; cz /= pts.length;
@@ -394,6 +405,14 @@ for (let i = 0; i < 6000 && placed.length < 240; i++) {
     const s1 = 4 + hs * 10, s2 = 3 + hs * 7;
     prism(towers[fi], shrink(pts, 0.84), GROUND_E + h, GROUND_E + h + s1, tint, tileOf(fi), roofs, [0.12, 0.12, 0.12]);
     prism(towers[fi], shrink(pts, 0.62), GROUND_E + h + s1, GROUND_E + h + s1 + s2, tint, tileOf(fi), roofs, [0.12, 0.12, 0.12]);
+    // a third of these finish in a floodlit pyramid roof, like the gold crowns across Lujiazui
+    if (hs < 0.3) pyramidCap(shrink(pts, 0.62), GROUND_E + h + s1 + s2, 6 + h * 0.07);
+    else if (hs < 0.42) {
+      // or a gold-lit dome sitting on the last setback
+      const rr = 0.36 * r;
+      sphere(goldCrowns, sx, GROUND_E + h + s1 + s2, sz, rr, [1, 1, 1], 20, 12);
+      tube(roofs, [[sx, GROUND_E + h + s1 + s2 + rr - 1, sz], [sx, GROUND_E + h + s1 + s2 + rr + 8, sz]], (i) => (i === 0 ? 0.5 : 0.1), [0.6, 0.6, 0.6], 6, true);
+    }
   }
 }
 // low riverside blocks between the river walk and the towers, mostly floodlit
@@ -600,6 +619,7 @@ scene.add(stCrown.mesh(new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughne
 for (let i = 0; i < facades.length; i++) scene.add(towers[i].mesh(facades[i].material, "towers-" + i));
 scene.add(arcade.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.85, 0.6), emissiveIntensity: 5 }), "convention-arcade"));
 scene.add(globesC.mesh(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.04, 0.06, 0.07), roughness: 0.06, metalness: 0.85, emissive: new THREE.Color(0.8, 0.95, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: 1.0 }), "convention-globes"));
+scene.add(goldCrowns.mesh(new THREE.MeshStandardMaterial({ color: 0x1a1206, roughness: 0.4, metalness: 0.6, emissive: new THREE.Color(1.0, 0.66, 0.26), emissiveIntensity: Number(params.get("gold") ?? 1.4), side: THREE.DoubleSide }), "gold-crowns"));
 scene.add(crowns.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.7, side: THREE.DoubleSide }), "crowns"));
 scene.add(fins.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.6 }), "fins"));
 screenSoups.forEach((ss, i) => { if (ss.count) scene.add(ss.mesh(new THREE.MeshStandardMaterial({ color: 0x020202, roughness: 0.3, emissive: 0xffffff, emissiveMap: screenTexture(SCREENS[i][0], SCREENS[i][1], i), emissiveIntensity: 0.9 }), "screen-" + i)); });
@@ -725,7 +745,7 @@ cam.updateMatrixWorld();
 const photo = new PhotoRenderer(renderer, {
   bounces: Number(params.get("bounces") ?? 4),
   haze: Number(params.get("haze") ?? 8000), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 2.2),
-  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.2), contrast: Number(params.get("con") ?? 0.35), punch: Number(params.get("punch") ?? 1.45), bloom: Number(params.get("bloom") ?? 0.3), water: { level: 0, streak: Number(params.get("streak") ?? 0.55) },
+  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.2), contrast: Number(params.get("con") ?? 0.35), punch: Number(params.get("punch") ?? 1.45), bloom: Number(params.get("bloom") ?? 0.3), water: { level: 0, streak: Number(params.get("streak") ?? 0.4) },
 });
 log("bvh", scene.children.length, "objects");
 photo.setScene(scene, cam);

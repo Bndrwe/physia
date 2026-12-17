@@ -188,8 +188,11 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
           const band = fv < 0.06 ? 1.0 : 0.05 + 0.6 * Math.exp(-(fv - 0.06) / 0.1);
           const pier = kind !== "glass" && (fu < 0.06 || fu > 0.94) ? 1.25 : 1;
           // on a curtain wall only the spandrel band takes the light; mullions above it stay dim so floors read as clean stripes
-        const fl = win ? (kind === "glass" ? 0.05 * (1 - 0.5 * wv) : 0.3 * band) : kind === "glass" && fv >= 0.262 ? 0.14 * band * grain : band * pier * grain;
-          er = (e * er + fl * flood[0]); eg = (e * eg + fl * flood[1]); eb = (e * eb + fl * flood[2]); e = 1;
+        let fl = win ? (kind === "glass" ? 0.05 * (1 - 0.5 * wv) : 0.3 * band) : kind === "glass" && fv >= 0.262 ? 0.14 * band * grain : band * pier * grain;
+          // floodlights are not perfectly even: groups of floors and bays run brighter or dimmer
+        const patch = 0.7 + 0.6 * hash(f >> 2, b >> 3, seed + 57);
+        fl *= patch;
+        er = (e * er + fl * flood[0]); eg = (e * eg + fl * flood[1]); eb = (e * eb + fl * flood[2]); e = 1;
         }
         emi[k] = Math.min(255, e * er * 255); emi[k + 1] = Math.min(255, e * eg * 255); emi[k + 2] = Math.min(255, e * eb * 255); emi[k + 3] = 255;
       }
