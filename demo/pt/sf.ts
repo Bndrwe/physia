@@ -112,7 +112,7 @@ function color(x: number, z: number, y: number, slope: number, c: THREE.Color): 
   }
   if (dS > 0) {
     if (presidio(x, z) > 0.3) { c.setRGB(0.03 + 0.012 * q, 0.048 + 0.015 * q, 0.026); return; }
-    if (dS < 35) { c.setRGB(0.42, 0.37, 0.28); return; } // beach and bluff
+    if (dS < 35) { c.setRGB(0.26 + 0.06 * q, 0.23 + 0.05 * q, 0.18 + 0.03 * q); return; } // beach and bluff
     // city floor: streets and yards between the buildings
     c.setRGB(0.09 + 0.04 * q, 0.1 + 0.035 * q, 0.08 + 0.03 * q);
     if (y > 190 || (x < 4200 && z > 5800 && z < 6300)) c.setRGB(0.13 + 0.05 * q, 0.13 + 0.04 * q, 0.07);
@@ -148,7 +148,7 @@ const TW = params.get("tw") !== "0";
 function twilightSky(width: number, height: number): THREE.DataTexture {
   const data = new Float32Array(width * height * 4);
   const K = Number(params.get("skyk") ?? 1);
-  const zen = [0.03, 0.17, 0.55], mid = [0.17, 0.4, 0.75], hor = [0.85, 0.6, 0.55];
+  const zen = [0.02, 0.14, 0.58], mid = [0.13, 0.36, 0.78], hor = [0.85, 0.6, 0.55];
   const sunAz = Math.atan2(sunDir.z, sunDir.x);
   for (let y = 0; y < height; y++) {
     const theta = (1 - (y + 0.5) / height) * Math.PI;
@@ -160,7 +160,7 @@ function twilightSky(width: number, height: number): THREE.DataTexture {
       const t = Math.pow(dy, 0.45);
       const near = Math.cos(ang - sunAz) * 0.5 + 0.5;
       const glow = 1 + 0.9 * Math.pow(near, 3) * Math.exp(-dy * 6);
-      const pink = Math.exp(-dy * 9) * (0.55 + 0.45 * (1 - near));
+      const pink = Math.exp(-dy * 16) * (0.55 + 0.45 * (1 - near));
       for (let k = 0; k < 3; k++) {
         const up = smooth(0.35, 0.9, t);
         const base = mid[k] + (zen[k] - mid[k]) * up;
@@ -622,7 +622,7 @@ cam.updateMatrixWorld();
 
 const photo = new PhotoRenderer(renderer, {
   bounces: Number(params.get("bounces") ?? 4),
-  haze: Number(params.get("haze") ?? 60000), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 1.7), whiteBalance: [Number(params.get("wbr") ?? 1.12), 1, Number(params.get("wbb") ?? 0.86)], grain: 0.008, vignette: 0.22, saturation: Number(params.get("sat") ?? 1.18),
+  haze: Number(params.get("haze") ?? 60000), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 1.9), whiteBalance: [Number(params.get("wbr") ?? 1.12), 1, Number(params.get("wbb") ?? 0.86)], grain: 0.008, vignette: 0.22, saturation: Number(params.get("sat") ?? 1.18),
   fog: params.get("fog") !== "1" ? undefined : {
     density: Number(params.get("fd") ?? 0.05), falloff: 45, top: Number(params.get("ft") ?? 220), scale: 650, coverage: 0.9,
     ambient: new THREE.Color(0.2, 0.22, 0.27), sunDirection: sunDir, sunColor: sunColor.clone().multiplyScalar(2.2),
