@@ -52,6 +52,11 @@ export interface FacadeOptions {
   wash?: RGB;
   /** Architectural floodlighting: the whole face glows in this color (linear), frame brighter than glass. */
   flood?: RGB;
+  /**
+   * Seen from far away at night: a lit tenant floor reads as one continuous strip, so light
+   * varies per floor zone rather than per window, and mullions barely break it.
+   */
+  bands?: boolean;
   size?: number;
 }
 
@@ -95,7 +100,7 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
   const lit = o.lit ?? 0;
   const alb = new Uint8Array(S * S * 4);
   const orm = new Uint8Array(S * S * 4);
-  const wash = o.wash, flood = o.flood;
+  const wash = o.wash, flood = o.flood, bands = o.bands ?? false;
   const emi = lit > 0 || wash || flood ? new Uint8Array(S * S * 4) : null;
   const put = (k: number, r: number, g: number, b: number, rough: number, metal: number) => {
     alb[k] = Math.min(255, r * 255); alb[k + 1] = Math.min(255, g * 255); alb[k + 2] = Math.min(255, b * 255); alb[k + 3] = 255;
@@ -127,8 +132,8 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
         }
       } else {
         // masonry: wall with punched windows, dirt streaks under the sills
-        const ww = kind === "office" ? 0.62 : kind === "residential" ? 0.5 : 0.42;
-        const wh = kind === "office" ? 0.58 : kind === "residential" ? 0.5 : 0.48;
+        const ww = bands && kind === "office" ? 0.88 : kind === "office" ? 0.62 : kind === "residential" ? 0.5 : 0.42;
+        const wh = bands && kind === "office" ? 0.66 : kind === "office" ? 0.58 : kind === "residential" ? 0.5 : 0.48;
         const u0 = (1 - ww) / 2, v0 = kind === "residential" ? 0.3 : 0.28;
         const inX = fu > u0 && fu < u0 + ww, inY = fv > v0 && fv < v0 + wh;
         const wallTone = (kind === "stucco" ? 0.86 : 0.8) * grain * (0.97 + 0.06 * hash(f >> 2, b >> 2, seed + 3));
@@ -160,22 +165,22 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
         let e = 0, er = 0, eg = 0, eb = 0;
         // offices light up in zones (a tenant's floor area), with a few scattered windows elsewhere
         // tenants vary in width (2 to 8 bays); some floors keep only corridor lights on
-        const zw = 1 + Math.floor(hash(f, 0, seed + 41) * 3);
+        const zw = bands ? 3 + Math.floor(hash(f, 0, seed + 41) * 3) : 1 + Math.floor(hash(f, 0, seed + 41) * 3);
         const zb = b >> zw;
         const zoneLit = hash(f, zb, seed + 31) < lit * 1.15;
-        const on = zoneLit ? r2 < 0.85 : r2 < lit * 0.12;
+        const on = zoneLit ? r2 < (bands ? 0.97 : 0.85) : r2 < lit * (bands ? 0.04 : 0.12);
         if (win && on) {
           // lit interior: ceiling lights brighter near the top, blinds part way down
-          const blind = hash(f, b, seed + 21) < 0.4 ? 0.2 + 0.6 * hash(f, b, seed + 22) : 0;
+          const blind = bands ? (hash(f, zb, seed + 21) < 0.3 ? 0.3 : 0) : hash(f, b, seed + 21) < 0.4 ? 0.2 + 0.6 * hash(f, b, seed + 22) : 0;
           const zr = hash(f, zb, seed + 32);
           const zone = zr < 0.25 ? 0.25 + 0.2 * zr : 0.6 + 0.7 * zr; // a quarter of the zones are dim
-          const one = hash(f, b, seed + 23);
-          e = (0.45 + 0.55 * wv) * (wv > 1 - blind ? 0.3 : 1) * zone * (0.55 + 0.75 * one * one);
+          const one = bands ? 0.75 + 0.1 * hash(f, b, seed + 23) : hash(f, b, seed + 23);
+          e = (bands ? 0.75 + 0.25 * wv : 0.45 + 0.55 * wv) * (wv > 1 - blind ? 0.3 : 1) * zone * (0.55 + 0.75 * one * one);
           // office fluorescent, warm halogen or a near-white LED, mostly per tenant with a few odd rooms
           const tz = hash(f, zb, seed + 24), tw = hash(f, b, seed + 25);
-          const temp = tw < 0.12 ? hash(f, b, seed + 26) : tz;
+          const temp = tw < 0.12 && !bands ? hash(f, b, seed + 26) : tz;
           if (temp < 0.35) { er = 0.82; eg = 0.92; eb = 1; } else if (temp < 0.55) { er = 1; eg = 0.95; eb = 0.85; } else { er = 1; eg = 0.72; eb = 0.42; }
-          if (wu < 0.03 || wu > 0.97) e *= 0.4;
+          if (wu < 0.03 || wu > 0.97) e *= bands ? 0.85 : 0.4;
         }
         if (!win && wash) {
           // slab-edge strip at the bottom of each floor, faint wash elsewhere
@@ -188,7 +193,7 @@ export function facade(kind: FacadeKind, o: FacadeOptions = {}): Facade {
           const band = fv < 0.06 ? 1.0 : 0.05 + 0.6 * Math.exp(-(fv - 0.06) / 0.1);
           const pier = kind !== "glass" && (fu < 0.06 || fu > 0.94) ? 1.25 : 1;
           // on a curtain wall only the spandrel band takes the light; mullions above it stay dim so floors read as clean stripes
-        let fl = win ? (kind === "glass" ? 0.05 * (1 - 0.5 * wv) : 0.3 * band) : kind === "glass" && fv >= 0.262 ? 0.14 * band * grain : band * pier * grain;
+        let fl = win ? (kind === "glass" ? 0.05 * (1 - 0.5 * wv) : 0.3 * band) : kind === "glass" && fv >= 0.262 ? (bands ? 0.035 : 0.14) * band * grain : band * pier * grain;
           // floodlights are not perfectly even: groups of floors and bays run brighter or dimmer
         const patch = 0.7 + 0.6 * hash(f >> 2, b >> 3, seed + 57);
         fl *= patch;

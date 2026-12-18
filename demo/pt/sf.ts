@@ -40,7 +40,7 @@ const gauss = (x: number, z: number, cx: number, cz: number, r: number) => Math.
 const TOWER_Z = 640, ANCHOR_Z = 1005, CX = 14.5;
 
 // ---- land -------------------------------------------------------------------
-const NORTH: [number, number][] = [[-9000, -700], [-3000, -880], [-1200, -950], [-300, -995], [150, -985], [600, -1090], [1200, -1400], [2000, -1900], [3000, -2700], [4500, -3800], [12000, -5200]];
+const NORTH: [number, number][] = [[-9000, -700], [-3000, -880], [-1200, -950], [-700, -900], [-420, -840], [-200, -770], [-40, -745], [120, -770], [300, -880], [600, -1090], [1200, -1400], [2000, -1900], [3000, -2700], [4500, -3800], [12000, -5200]];
 const SOUTH: [number, number][] = [[-9000, 5200], [-5000, 3600], [-3500, 2600], [-2000, 2050], [-800, 1450], [-150, 1030], [300, 1070], [1500, 1390], [2600, 1310], [3500, 1220], [4000, 1060], [4600, 1150], [5400, 1120], [6000, 1010], [6700, 1300], [7300, 1700], [7450, 2300], [7550, 3400], [7900, 4500], [8500, 6000], [9500, 9000]];
 const coastN = (x: number) => pl(NORTH, x) + 35 * fbm2(n, x / 420, 3.7, 4);
 const coastS = (x: number) => pl(SOUTH, x) + 30 * fbm2(n, x / 380, 9.1, 4);
@@ -54,17 +54,19 @@ function deckY(z: number): number {
 }
 
 function presidio(x: number, z: number): number {
-  return smooth(-0.15, 0.25, fbm2(n2, x / 260, z / 260, 4)) * smooth(-900, -600, x) * (1 - smooth(1900, 2300, x)) * (1 - smooth(3300, 3700, z)) * smooth(60, 160, z - coastS(x));
+  return smooth(-0.35, 0.1, fbm2(n2, x / 260, z / 260, 4)) * smooth(-900, -600, x) * (1 - smooth(1900, 2300, x)) * (1 - smooth(3300, 3700, z)) * smooth(60, 160, z - coastS(x));
 }
 
 function ground(x: number, z: number): number {
   const dN = coastN(x) - z, dS = z - coastS(x), dE = x - eastShore(z);
   let h: number;
   if (dN > 0) {
-    h = 100 * (1 - Math.exp(-dN / 65)) + 270 * smooth(150, 2200, dN) * (0.55 + 0.45 * (0.5 + erodedFbm(n, x / 1500, z / 1500, 7)))
+    // Battery Spencer: the knoll above the north tower, falling steeply to the water
+    h = 100 * (1 - Math.exp(-dN / 65)) + Number(params.get("knoll") ?? 58) * gauss(x, z, -300, -945, 75) * smooth(0, 60, dN) + 270 * smooth(150, 2200, dN) * (0.55 + 0.45 * (0.5 + erodedFbm(n, x / 1500, z / 1500, 7)))
       + 22 * fbm2(n2, x / 260, z / 260, 5) * smooth(0, 120, dN);
   } else if (dS > 0) {
     h = 32 * smooth(0, 130, dS) + 12 * fbm2(n2, x / 350, z / 350, 4) * smooth(0, 200, dS)
+      + 55 * gauss(x, z, 300, 1700, 650) + 45 * gauss(x, z, -1300, 2300, 700)
       + 80 * gauss(x, z, 500, 2100, 900) + 95 * gauss(x, z, 3800, 2450, 1100) + 70 * gauss(x, z, 5400, 1950, 420)
       + 62 * gauss(x, z, 6280, 1900, 280) + 82 * gauss(x, z, 6050, 2780, 450) + 60 * gauss(x, z, 2700, 4300, 550)
       + 250 * gauss(x, z, 3700, 7500, 1000) + 215 * gauss(x, z, 2200, 7200, 800) + 90 * gauss(x, z, 900, 5000, 1600)
@@ -79,7 +81,7 @@ function ground(x: number, z: number): number {
   const w = 1 - smooth(16, 70, Math.abs(x));
   if (w > 0) {
     if (z < -1240 && z > -2600) h = h + (64.7 - h) * w;
-    else if (z <= -990 && z >= -1240) h = Math.min(h, h + (38 - h) * w);
+    else if (z <= -700 && z >= -1240) h = Math.min(h, h + (38 - h) * w);
     else if (z >= 990 && z < 1650) h = Math.min(h, h + (42 - h) * w);
     else if (z >= 1650 && z < 2600) h = h + (64.7 - h) * w;
   }
@@ -99,7 +101,8 @@ function color(x: number, z: number, y: number, slope: number, c: THREE.Color): 
   if (dN <= 0 && dS <= 0 && dE <= 0) { c.setRGB(0.12, 0.11, 0.08); return; }
   if (dN > 0) {
     // dry headland grass with dark coastal scrub in the gullies, chert on the cliffs
-    c.setRGB(0.3 + 0.08 * q, 0.22 + 0.05 * q, 0.1 + 0.02 * q);
+    // spring: green grass and brush on the headland
+    c.setRGB(0.09 + 0.05 * q, 0.15 + 0.06 * q, 0.04 + 0.02 * q);
     const scrub = smooth(0.45, 0.7, p + 0.25 * fbm2(n, x / 40, z / 40, 3));
     c.lerp(new THREE.Color(0.05, 0.065, 0.03), scrub * 0.9);
     const rock = smooth(0.35, 0.6, slope) + (1 - smooth(4, 25, dN)) * 0.6;
@@ -111,7 +114,7 @@ function color(x: number, z: number, y: number, slope: number, c: THREE.Color): 
     if (presidio(x, z) > 0.3) { c.setRGB(0.03 + 0.012 * q, 0.048 + 0.015 * q, 0.026); return; }
     if (dS < 35) { c.setRGB(0.42, 0.37, 0.28); return; } // beach and bluff
     // city floor: streets and yards between the buildings
-    c.setRGB(0.16 + 0.05 * q, 0.155 + 0.045 * q, 0.145 + 0.04 * q);
+    c.setRGB(0.09 + 0.04 * q, 0.1 + 0.035 * q, 0.08 + 0.03 * q);
     if (y > 190 || (x < 4200 && z > 5800 && z < 6300)) c.setRGB(0.13 + 0.05 * q, 0.13 + 0.04 * q, 0.07);
     return;
   }
@@ -121,9 +124,9 @@ function color(x: number, z: number, y: number, slope: number, c: THREE.Color): 
 }
 
 // ---- camera spot: Battery Spencer, above the north end of the bridge ---------
-const camX = -440, camZ = coastN(-440) - Number(params.get("back") ?? 105);
+const camX = Number(params.get("cx") ?? -300), camZ = Number(params.get("cz") ?? -940);
 const camGround = height(camX, camZ);
-const camY = camGround + 1.65 + Number(params.get("lift") ?? 2.5); // standing on the battery wall
+const camY = camGround + 1.65 + Number(params.get("lift") ?? 1.0); // standing at the edge of the battery
 log("camera ground", camGround.toFixed(1), "at", camX, camZ.toFixed(0));
 
 const scene = new THREE.Scene();
@@ -139,16 +142,50 @@ const sky = skyTexture({
     return smooth(0.3, 0.6, f) * smooth(0.03, 0.15, d.y) * 0.7;
   },
 });
-scene.background = sky;
-scene.environment = sky;
+// dusk, a few minutes after sunset: no direct sun, a clear sky from deep blue overhead
+// to a pink band along the horizon, a little brighter toward where the sun went down
+const TW = params.get("tw") !== "0";
+function twilightSky(width: number, height: number): THREE.DataTexture {
+  const data = new Float32Array(width * height * 4);
+  const K = Number(params.get("skyk") ?? 1);
+  const zen = [0.03, 0.17, 0.55], mid = [0.17, 0.4, 0.75], hor = [0.85, 0.6, 0.55];
+  const sunAz = Math.atan2(sunDir.z, sunDir.x);
+  for (let y = 0; y < height; y++) {
+    const theta = (1 - (y + 0.5) / height) * Math.PI;
+    const dy = Math.cos(theta);
+    for (let x = 0; x < width; x++) {
+      const ang = ((x + 0.5) / width) * Math.PI * 2 - Math.PI;
+      const i = (y * width + x) * 4;
+      if (dy < 0) { const g = Math.max(0, 1 + dy * 8); for (let k = 0; k < 3; k++) data[i + k] = K * (0.04 + 0.2 * g) * hor[k]; data[i + 3] = 1; continue; }
+      const t = Math.pow(dy, 0.45);
+      const near = Math.cos(ang - sunAz) * 0.5 + 0.5;
+      const glow = 1 + 0.9 * Math.pow(near, 3) * Math.exp(-dy * 6);
+      const pink = Math.exp(-dy * 9) * (0.55 + 0.45 * (1 - near));
+      for (let k = 0; k < 3; k++) {
+        const up = smooth(0.35, 0.9, t);
+        const base = mid[k] + (zen[k] - mid[k]) * up;
+        data[i + k] = K * (base + (hor[k] - base) * Math.min(1, pink)) * glow;
+      }
+      data[i + 3] = 1;
+    }
+  }
+  const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+const skyUsed = TW ? twilightSky(1024, 512) : sky;
+scene.background = skyUsed;
+scene.environment = skyUsed;
 const sunColor = sunTransmittance(sunDir, 2.1);
-const sun = new THREE.DirectionalLight(sunColor, 6);
+const sun = new THREE.DirectionalLight(sunColor, TW ? 0 : 6);
 sun.position.copy(sunDir).multiplyScalar(1000);
 (sun as THREE.DirectionalLight & { radius: number }).radius = 0.6;
 scene.add(sun);
 
 // view: toward the north tower with the city to its left
-const yaw = (38 * Math.PI) / 180;
+const yaw = (Number(params.get("yaw") ?? 27) * Math.PI) / 180;
 const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
 log("terrain");
 const terrain = terrainMesh(height, color, {
@@ -184,8 +221,8 @@ function rippleNormals(size: number, rx: number, rz: number): THREE.DataTexture 
 const water = new THREE.Mesh(
   new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2),
   new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0.006, 0.014, 0.016), roughness: 0.07, metalness: 0, ior: 1.333,
-    normalMap: rippleNormals(256, 1500, 1300), normalScale: new THREE.Vector2(0.32, 0.32),
+    color: new THREE.Color(0.003, 0.02, 0.03), roughness: Number(params.get("wr") ?? 0.05), metalness: 0, ior: 1.333,
+    normalMap: rippleNormals(256, 1500, 1300), normalScale: new THREE.Vector2(Number(params.get("wn") ?? 0.8), Number(params.get("wn") ?? 0.8)),
   }),
 );
 scene.add(water);
@@ -194,7 +231,7 @@ scene.add(water);
 log("bridge");
 const ORANGE: RGB = [0.4, 0.048, 0.027];
 const ORANGE_DARK: RGB = [0.3, 0.036, 0.022];
-const CONCRETE: RGB = [0.34, 0.32, 0.29];
+const CONCRETE: RGB = [0.2, 0.19, 0.18];
 const ASPHALT: RGB = [0.055, 0.052, 0.05];
 const steel = new Soup();
 const concrete = new Soup();
@@ -348,13 +385,14 @@ const roofs = new Soup();
 const HOUSE: RGB[] = [[0.72, 0.7, 0.64], [0.66, 0.62, 0.52], [0.6, 0.6, 0.58], [0.55, 0.6, 0.62], [0.68, 0.64, 0.5], [0.62, 0.55, 0.5], [0.5, 0.52, 0.5], [0.7, 0.68, 0.66]];
 const DT = [7050, 3050];
 let nHouses = 0;
-for (let bx = 1350; bx < 8200; bx += 145) {
+for (let bx = -3600; bx < 8200; bx += 145) {
   for (let bz = 1000; bz < 9800; bz += 104) {
     const x0 = bx + 10, x1 = bx + 135, z0 = bz + 10, z1 = bz + 94;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     if (cz - coastS(cx) < 50) continue;
     if (cx > eastShore(cz) - 50) continue;
-    if (cx < 2300 && cz < 3600) continue; // Presidio
+    if (cx > -700 && cx < 2300 && cz < 3600) continue; // Presidio
+    if (cx < -700 && cz - coastS(cx) < 220) continue; // Lands End and the coastal bluffs stay wild
     if (cx > 3750 && cx < 4350 && cz < 1350) continue; // Fort Mason
     if (cx < 4300 && cz > 5800 && cz < 6350) continue; // the park
     if (Math.hypot(cx - DT[0], cz - DT[1]) < 650) continue; // downtown towers go here
@@ -510,7 +548,7 @@ for (let i = 0; i < 170000; i++) {
   const h = (0.2 + 0.45 * p * p + rnd() * 0.15) * (1 + far);
   const g = rnd();
   blade(fg, x, y - 0.03, z, h, (0.005 + 0.005 * rnd()) * (1 + 5 * far), rnd() * Math.PI * 2, 0.2 + rnd() * 0.6,
-    [0.09 + 0.03 * g, 0.08 + 0.02 * g, 0.03], [0.42 + 0.12 * g, 0.31 + 0.08 * g, 0.13 + 0.05 * g]);
+    [0.04 + 0.02 * g, 0.06 + 0.02 * g, 0.015], [0.17 + 0.1 * g, 0.27 + 0.1 * g, 0.05 + 0.03 * g]);
 }
 const shrubs = new Soup();
 // coyote brush and coastal sage: low mounded shrubs built from small leaf cards,
@@ -520,7 +558,7 @@ const bush = (x: number, y: number, z: number, R: number, Hh: number, col: RGB, 
     const a = rnd() * Math.PI * 2, u = Math.sqrt(rnd()), shell = 0.75 + 0.25 * rnd();
     const ux = Math.cos(a) * Math.sqrt(1 - u * u), uz = Math.sin(a) * Math.sqrt(1 - u * u);
     const px = x + ux * R * shell, py = y + u * Hh * shell, pz = z + uz * R * shell;
-    const q = (0.12 + 0.18 * rnd()) * Math.sqrt(R);
+    const q = (0.05 + 0.07 * rnd()) * Math.sqrt(R);
     // card faces roughly outward with a random twist
     const nx = ux + (rnd() - 0.5) * 0.8, ny = u + (rnd() - 0.5) * 0.8, nz = uz + (rnd() - 0.5) * 0.8;
     const nl = Math.hypot(nx, ny, nz) || 1;
@@ -546,9 +584,9 @@ for (let i = 0; i < 9000; i++) {
   if (rnd() > smooth(0.42, 0.72, p) * 0.95) continue;
   const y = ground(x, z);
   const t = rnd();
-  const R = 0.6 + rnd() * 1.6 + smooth(0.6, 0.9, p) * 1.2;
-  const col: RGB = t < 0.6 ? [0.07, 0.09, 0.04] : t < 0.85 ? [0.11, 0.12, 0.07] : [0.14, 0.12, 0.08];
-  bush(x, y - 0.15, z, R, R * (0.55 + 0.3 * rnd()), col, Math.round(r < 40 ? 140 : r < 120 ? 60 : 24));
+  const R = (0.6 + rnd() * 1.6 + smooth(0.6, 0.9, p) * 1.2) * (0.45 + 0.55 * smooth(8, 60, r));
+  const col: RGB = t < 0.5 ? [0.1, 0.15, 0.03] : t < 0.85 ? [0.15, 0.21, 0.05] : [0.18, 0.2, 0.08];
+  bush(x, y - 0.15, z, R, R * (0.55 + 0.3 * rnd()), col, Math.round(r < 40 ? 700 : r < 120 ? 200 : 40));
 }
 log("grass tris", fg.idx.length / 3, "shrub tris", shrubs.idx.length / 3);
 scene.add(fg.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), "grass"));
@@ -561,9 +599,9 @@ renderer.setSize(W, H);
 renderer.toneMapping = THREE.AgXToneMapping;
 document.body.appendChild(renderer.domElement);
 
-const cam = new PhysicalCamera(Number(params.get("fov") ?? 42), W / H, 0.1, 60000);
+const cam = new PhysicalCamera(Number(params.get("fov") ?? 48), W / H, 0.1, 60000);
 cam.position.set(camX, camY, camZ);
-const pitch = Number(params.get("pitch") ?? -3) * Math.PI / 180;
+const pitch = Number(params.get("pitch") ?? -5) * Math.PI / 180;
 cam.lookAt(camX + fwd.x * 1000, camY + Math.tan(pitch) * 1000, camZ + fwd.z * 1000);
 cam.fStop = 11;
 cam.focusDistance = 300;
@@ -572,8 +610,8 @@ cam.updateMatrixWorld();
 
 const photo = new PhotoRenderer(renderer, {
   bounces: Number(params.get("bounces") ?? 4),
-  haze: 30000, hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 1.7), grain: 0.008, vignette: 0.22, saturation: Number(params.get("sat") ?? 1.18),
-  fog: params.get("fog") === "0" ? undefined : {
+  haze: Number(params.get("haze") ?? 60000), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.35), exposure: Number(params.get("exp") ?? 1.7), whiteBalance: [Number(params.get("wbr") ?? 1.12), 1, Number(params.get("wbb") ?? 0.86)], grain: 0.008, vignette: 0.22, saturation: Number(params.get("sat") ?? 1.18),
+  fog: params.get("fog") !== "1" ? undefined : {
     density: Number(params.get("fd") ?? 0.05), falloff: 45, top: Number(params.get("ft") ?? 220), scale: 650, coverage: 0.9,
     ambient: new THREE.Color(0.2, 0.22, 0.27), sunDirection: sunDir, sunColor: sunColor.clone().multiplyScalar(2.2),
     toward: [-0.7, 0.7], span: 1200, origin: [-100, 300],

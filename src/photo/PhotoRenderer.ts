@@ -15,6 +15,8 @@ export interface PhotoOptions {
   /** How strongly the haze takes the sky's horizon color. */
   hazeColor?: number;
   exposure?: number;
+  /** Per-channel gain before tone mapping, like a camera's white balance (default 1, 1, 1). */
+  whiteBalance?: [number, number, number];
   grain?: number;
   vignette?: number;
   /** Edge-aware smoothing of leftover sample noise, 0 = off. */
@@ -99,6 +101,7 @@ export class PhotoRenderer {
         uHaze: { value: options.haze ?? 5000 },
         uHazeColor: { value: options.hazeColor ?? 1 },
         uExposure: { value: options.exposure ?? 1 },
+        uWB: { value: new THREE.Vector3(...(options.whiteBalance ?? [1, 1, 1])) },
         uGrain: { value: options.grain ?? 0.012 },
         uVignette: { value: options.vignette ?? 0.22 },
         uSeed: { value: 0 },
@@ -119,7 +122,7 @@ export class PhotoRenderer {
       fragmentShader: /* glsl */ `
         uniform sampler2D tColor; uniform sampler2D tDist; uniform sampler2D tSky;
         uniform mat4 uInvProj; uniform mat4 uCamWorld; uniform vec3 uCamPos;
-        uniform float uHaze, uHazeColor, uExposure, uGrain, uVignette, uSeed, uDenoise; uniform vec2 uTexel;
+        uniform float uHaze, uHazeColor, uExposure, uGrain, uVignette, uSeed, uDenoise; uniform vec2 uTexel; uniform vec3 uWB;
         uniform sampler2D tFog; uniform float uFog; uniform float uSat; uniform float uContrast; uniform float uPunch;
         uniform sampler2D tBloom; uniform float uBloom;
         uniform float uWater, uWaterY, uStreak;
@@ -171,7 +174,7 @@ export class PhotoRenderer {
           }
           if (uFog > 0.5) { vec4 fg = texture2D(tFog, vUv); col = col * fg.a + fg.rgb; }
           if (uBloom > 0.0) col = mix(col, texture2D(tBloom, vUv).rgb, uBloom);
-          col *= uExposure;
+          col *= uExposure * uWB;
           float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
           col = max(vec3(0.0), mix(vec3(lum), col, uSat));
           vec2 q = vUv - 0.5;

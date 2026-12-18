@@ -88,9 +88,9 @@ function rippleNormals(size: number, rx: number, rz: number): THREE.DataTexture 
 const river = new THREE.Mesh(
   new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2),
   new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0.03, 0.027, 0.016), roughness: Number(params.get("wr") ?? 0.03), ior: 1.333,
+    color: new THREE.Color(0.03, 0.027, 0.016), roughness: Number(params.get("wr") ?? 0.07), ior: 1.333,
     // ripples run across the view (along the river), which stretches reflections into vertical streaks
-    normalMap: rippleNormals(512, 800, 300), normalScale: new THREE.Vector2(Number(params.get("ns") ?? 0.1), Number(params.get("ns") ?? 0.1)),
+    normalMap: rippleNormals(512, 800, 300), normalScale: new THREE.Vector2(Number(params.get("ns") ?? 0.07), Number(params.get("ns") ?? 0.07)),
   }),
 );
 scene.add(river);
@@ -192,28 +192,28 @@ for (const p of lamps) {
 // ---- Lujiazui ---------------------------------------------------------------------
 log("towers");
 const facades: Facade[] = [
-  facade("glass", { seed: 11, glass: [0.12, 0.16, 0.19], lit: 0.1, flood: [0.85, 0.9, 1.0] }),
-  facade("glass", { seed: 13, glass: [0.28, 0.3, 0.31], lit: 0.22, wash: [0.55, 0.7, 1.0] }),
-  facade("office", { seed: 15, glass: [0.05, 0.06, 0.07], lit: 0.55 }),
+  facade("glass", { bands: true, seed: 11, glass: [0.12, 0.16, 0.19], lit: 0.1, flood: [0.85, 0.9, 1.0] }),
+  facade("glass", { bands: true, seed: 13, glass: [0.28, 0.3, 0.31], lit: 0.22, wash: [0.55, 0.7, 1.0] }),
+  facade("office", { bands: true, seed: 15, glass: [0.05, 0.06, 0.07], lit: 0.55 }),
   facade("residential", { seed: 17, glass: [0.05, 0.05, 0.06], lit: 0.4 }),
-  facade("glass", { seed: 19, glass: [0.08, 0.1, 0.12], lit: 0.06, flood: [0.75, 0.88, 1.0] }),
-  facade("office", { seed: 21, glass: [0.06, 0.05, 0.04], lit: 0.3, flood: [1.0, 0.55, 0.16] }),
-  facade("glass", { seed: 23, glass: [0.1, 0.13, 0.17], lit: 0.12, wash: [0.3, 0.5, 1.0] }),
-  facade("glass", { seed: 25, glass: [0.18, 0.2, 0.2], lit: 0.5, wash: [1.0, 0.95, 0.85] }),
+  facade("glass", { bands: true, seed: 19, glass: [0.08, 0.1, 0.12], lit: 0.06, flood: [0.75, 0.88, 1.0] }),
+  facade("office", { bands: true, seed: 21, glass: [0.06, 0.05, 0.04], lit: 0.3, flood: [1.0, 0.55, 0.16] }),
+  facade("glass", { bands: true, seed: 23, glass: [0.1, 0.13, 0.17], lit: 0.12, wash: [0.3, 0.5, 1.0] }),
+  facade("glass", { bands: true, seed: 25, glass: [0.18, 0.2, 0.2], lit: 0.5, wash: [1.0, 0.95, 0.85] }),
   // floodlit towers, the look of the Lujiazui skyline at night: gold, warm white and cool white faces
-  facade("office", { seed: 27, glass: [0.06, 0.05, 0.04], lit: 0.15, flood: [1.0, 0.5, 0.14] }),
-  facade("glass", { seed: 29, glass: [0.1, 0.1, 0.1], lit: 0.15, flood: [1.0, 0.86, 0.66] }),
-  facade("glass", { seed: 31, glass: [0.1, 0.12, 0.14], lit: 0.12, flood: [0.7, 0.85, 1.0] }),
+  facade("office", { bands: true, seed: 27, glass: [0.06, 0.05, 0.04], lit: 0.15, flood: [1.0, 0.5, 0.14] }),
+  facade("glass", { bands: true, seed: 29, glass: [0.1, 0.1, 0.1], lit: 0.15, flood: [1.0, 0.86, 0.66] }),
+  facade("glass", { bands: true, seed: 31, glass: [0.1, 0.12, 0.14], lit: 0.12, flood: [0.7, 0.85, 1.0] }),
   facade("residential", { seed: 33, glass: [0.05, 0.05, 0.06], lit: 0.25, flood: [1.0, 0.6, 0.22] }),
   // a few towers washed in color, magenta and electric blue
-  facade("glass", { seed: 35, glass: [0.08, 0.06, 0.1], lit: 0.2, flood: [0.95, 0.2, 0.75] }),
-  facade("glass", { seed: 37, glass: [0.06, 0.08, 0.12], lit: 0.2, flood: [0.15, 0.45, 1.0] }),
+  facade("glass", { bands: true, seed: 35, glass: [0.08, 0.06, 0.1], lit: 0.2, flood: [0.95, 0.2, 0.75] }),
+  facade("glass", { bands: true, seed: 37, glass: [0.06, 0.08, 0.12], lit: 0.2, flood: [0.15, 0.45, 1.0] }),
   // 14: the World Financial Center's dark blue-grey glass, few lights on, a faint blue wash
-  facade("glass", { seed: 39, glass: [0.07, 0.09, 0.12], lit: 0.07, wash: [0.25, 0.45, 1.0] }),
+  facade("glass", { bands: true, seed: 39, glass: [0.07, 0.09, 0.12], lit: 0.07, wash: [0.25, 0.45, 1.0] }),
   // 15 to 17: more floodlit variants so neighbouring towers don't share one window pattern
-  facade("glass", { seed: 41, glass: [0.09, 0.09, 0.1], lit: 0.25, flood: [1.0, 0.92, 0.78], bays: 20, floors: 44 }),
-  facade("office", { seed: 43, glass: [0.06, 0.05, 0.04], lit: 0.3, flood: [1.0, 0.72, 0.35], bays: 18, floors: 52 }),
-  facade("glass", { seed: 45, glass: [0.08, 0.1, 0.13], lit: 0.18, flood: [0.6, 0.9, 1.0], bays: 28, floors: 40 }),
+  facade("glass", { bands: true, seed: 41, glass: [0.09, 0.09, 0.1], lit: 0.25, flood: [1.0, 0.92, 0.78], bays: 20, floors: 44 }),
+  facade("office", { bands: true, seed: 43, glass: [0.06, 0.05, 0.04], lit: 0.3, flood: [1.0, 0.72, 0.35], bays: 18, floors: 52 }),
+  facade("glass", { bands: true, seed: 45, glass: [0.08, 0.1, 0.13], lit: 0.18, flood: [0.6, 0.9, 1.0], bays: 28, floors: 40 }),
 ];
 const FLOOD = Number(params.get("flood") ?? 0.6);
 facades.forEach((f, i) => { f.material.emissiveIntensity = Number(params.get("win") ?? 1.0) * (i === 0 || i === 5 || (i >= 8 && i !== 14) ? FLOOD : i === 4 ? 0.85 : 1); });
@@ -551,7 +551,7 @@ for (const y of [130, 152, 174, 196, 218]) sphere(pearl, PX, PY + y, PZ, 6, [1, 
 for (const k of [0, 1, 2]) { const a = (k / 3) * Math.PI * 2 + Math.PI / 6; sphere(pearl, PX + Math.cos(a) * 30, PY + 12, PZ + Math.sin(a) * 30, 9, [1, 1, 1], 24, 16, sphereTile); }
 scene.add(pearl.mesh(new THREE.MeshStandardMaterial({
   color: new THREE.Color(0.12, 0.05, 0.2), roughness: 0.12, metalness: 0.6,
-  emissive: new THREE.Color(0.62, 0.06, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: Number(params.get("pearl") ?? 2.1),
+  emissive: new THREE.Color(0.48, 0.02, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: Number(params.get("pearl") ?? 1.3),
 }), "pearl-spheres"));
 // lit sections up the three columns between the spheres: the tower's brightest violet-white bands
 const pearlRings = new Soup();
@@ -560,9 +560,9 @@ for (const a of [0, 1, 2].map((k) => (k / 3) * Math.PI * 2 + Math.PI / 2)) {
   for (let y = 124; y < 236; y += 19) tube(pearlRings, [[cx, PY + y, cz], [cx, PY + y + 8, cz]], 4.75, [1, 1, 1], 16);
   for (let y = 20; y < 60; y += 17) tube(pearlRings, [[cx, PY + y, cz], [cx, PY + y + 6, cz]], 4.75, [1, 1, 1], 16);
 }
-scene.add(pearlRings.mesh(new THREE.MeshStandardMaterial({ color: 0x110818, roughness: 0.5, emissive: new THREE.Color(0.7, 0.15, 1.0), emissiveIntensity: Number(params.get("pring") ?? 2.6) }), "pearl-rings"));
+scene.add(pearlRings.mesh(new THREE.MeshStandardMaterial({ color: 0x110818, roughness: 0.5, emissive: new THREE.Color(0.55, 0.06, 1.0), emissiveIntensity: Number(params.get("pring") ?? 1.7) }), "pearl-rings"));
 // violet floodlight on the columns and spire
-scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: new THREE.Color(0.55, 0.06, 1.0), emissiveIntensity: Number(params.get("pcol") ?? 0.9) }), "pearl-columns"));
+scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: new THREE.Color(0.55, 0.06, 1.0), emissiveIntensity: Number(params.get("pcol") ?? 0.6) }), "pearl-columns"));
 
 // Jin Mao: stepped tiers like a pagoda, crown lit gold
 {
@@ -802,7 +802,7 @@ cam.updateMatrixWorld();
 const photo = new PhotoRenderer(renderer, {
   bounces: Number(params.get("bounces") ?? 4),
   haze: Number(params.get("haze") ?? 15000), hazeColor: 1, denoise: Number(params.get("dn") ?? 0.15), exposure: Number(params.get("exp") ?? 2.2),
-  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.2), contrast: Number(params.get("con") ?? 0.5), punch: Number(params.get("punch") ?? 1.45), bloom: Number(params.get("bloom") ?? 0.22), water: { level: 0, streak: Number(params.get("streak") ?? 0.22) },
+  grain: 0.01, vignette: 0.25, saturation: Number(params.get("sat") ?? 1.2), contrast: Number(params.get("con") ?? 0.5), punch: Number(params.get("punch") ?? 1.45), bloom: Number(params.get("bloom") ?? 0.22), water: { level: 0, streak: Number(params.get("streak") ?? 0.5) },
 });
 log("bvh", scene.children.length, "objects");
 photo.setScene(scene, cam);
