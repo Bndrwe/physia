@@ -231,7 +231,7 @@ scene.add(water);
 log("bridge");
 const ORANGE: RGB = [0.4, 0.048, 0.027];
 const ORANGE_DARK: RGB = [0.3, 0.036, 0.022];
-const CONCRETE: RGB = [0.2, 0.19, 0.18];
+const CONCRETE: RGB = [0.13, 0.125, 0.12];
 const ASPHALT: RGB = [0.055, 0.052, 0.05];
 const steel = new Soup();
 const concrete = new Soup();
@@ -548,25 +548,37 @@ for (let i = 0; i < 170000; i++) {
   const h = (0.2 + 0.45 * p * p + rnd() * 0.15) * (1 + far);
   const g = rnd();
   blade(fg, x, y - 0.03, z, h, (0.005 + 0.005 * rnd()) * (1 + 5 * far), rnd() * Math.PI * 2, 0.2 + rnd() * 0.6,
-    [0.04 + 0.02 * g, 0.06 + 0.02 * g, 0.015], [0.17 + 0.1 * g, 0.27 + 0.1 * g, 0.05 + 0.03 * g]);
+    [0.04 + 0.02 * g, 0.06 + 0.02 * g, 0.015], [0.22 + 0.1 * g, 0.3 + 0.1 * g, 0.04 + 0.03 * g]);
 }
 const shrubs = new Soup();
 // coyote brush and coastal sage: low mounded shrubs built from small leaf cards,
 // darker inside and underneath, packed into the gullies and patches of the headland
 const bush = (x: number, y: number, z: number, R: number, Hh: number, col: RGB, nq: number) => {
+  // a few overlapping lobes give an irregular mound; leaves fill the outer part of each lobe's volume,
+  // with sizes that vary a lot, so the silhouette is ragged rather than a smooth dome
+  const lobes = 2 + Math.floor(rnd() * 3);
+  const L: [number, number, number, number, number][] = [];
+  for (let l = 0; l < lobes; l++) {
+    const a = rnd() * Math.PI * 2, d = l === 0 ? 0 : R * (0.35 + 0.35 * rnd());
+    const lr = R * (l === 0 ? 0.8 : 0.45 + 0.35 * rnd());
+    L.push([x + Math.cos(a) * d, z + Math.sin(a) * d, lr, Hh * (0.6 + 0.5 * rnd()) * (lr / R + 0.3), 0.85 + 0.3 * rnd()]);
+  }
   for (let k = 0; k < nq; k++) {
-    const a = rnd() * Math.PI * 2, u = Math.sqrt(rnd()), shell = 0.75 + 0.25 * rnd();
+    const [lx, lz, lr, lh, tone] = L[Math.floor(rnd() * lobes)];
+    const a = rnd() * Math.PI * 2, u = Math.sqrt(rnd()), shell = 0.55 + 0.45 * Math.sqrt(rnd());
     const ux = Math.cos(a) * Math.sqrt(1 - u * u), uz = Math.sin(a) * Math.sqrt(1 - u * u);
-    const px = x + ux * R * shell, py = y + u * Hh * shell, pz = z + uz * R * shell;
-    const q = (0.05 + 0.07 * rnd()) * Math.sqrt(R);
+    const px = lx + ux * lr * shell, py = y + u * lh * shell, pz = lz + uz * lr * shell;
+    const q = (0.03 + 0.11 * Math.pow(rnd(), 2)) * Math.sqrt(R);
     // card faces roughly outward with a random twist
-    const nx = ux + (rnd() - 0.5) * 0.8, ny = u + (rnd() - 0.5) * 0.8, nz = uz + (rnd() - 0.5) * 0.8;
+    const nx = ux + (rnd() - 0.5) * 1.2, ny = u + (rnd() - 0.5) * 1.2, nz = uz + (rnd() - 0.5) * 1.2;
     const nl = Math.hypot(nx, ny, nz) || 1;
     const ax = -nz / nl, az = nx / nl, al = Math.hypot(ax, az) || 1;
     const tx = ax / al, tz = az / al; // tangent in the ground plane
     const bx = (ny / nl) * tz, by = (nz / nl) * tx - (nx / nl) * tz, bz = -(ny / nl) * tx; // second tangent
-    const shade = (0.45 + 0.75 * u * shell) * (0.8 + 0.4 * rnd());
-    const c: RGB = [col[0] * shade, col[1] * shade, col[2] * shade];
+    // a little darker inside and low down, with leaf-to-leaf variation; new growth is yellower
+    const shade = (0.7 + 0.4 * u * shell) * (0.75 + 0.5 * rnd()) * tone;
+    const fresh = rnd() < 0.25 ? 1.25 : 1;
+    const c: RGB = [col[0] * shade * fresh, col[1] * shade * (fresh > 1 ? 1.12 : 1), col[2] * shade];
     const v0 = shrubs.v(px - tx * q - bx * q, py - by * q, pz - tz * q - bz * q, ...c);
     const v1 = shrubs.v(px + tx * q - bx * q, py - by * q, pz + tz * q - bz * q, ...c);
     const v2 = shrubs.v(px + tx * q + bx * q, py + by * q, pz + tz * q + bz * q, ...c);
