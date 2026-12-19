@@ -663,7 +663,7 @@ scene.add(stCrown.mesh(new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughne
 // the convention center at the river's point: a long floodlit hall with an arcade, and two glass globes
 {
   const hx = 700, hz = 12, hw = 46, hd = 120, hh = 28;
-  prism(towers[9], rect(hx, hz, hw, hd), GROUND_E - 0.5, GROUND_E + hh, [0.75, 0.73, 0.7], tileOf(9), roofs, [0.15, 0.15, 0.15]);
+  prism(towers[16], rect(hx, hz, hw, hd), GROUND_E - 0.5, GROUND_E + hh, [0.75, 0.73, 0.7], tileOf(16), roofs, [0.15, 0.15, 0.15]);
   // arcade: bright arches along the river face
   for (let z = hz - hd / 2 + 4; z < hz + hd / 2 - 4; z += 8) beam(arcade, [hx - hw / 2 - 0.3, GROUND_E + 1, z], [hx - hw / 2 - 0.3, GROUND_E + 9, z], 0.2, 3.4, [1, 1, 1], [-1, 0, 0]);
   for (const [gx, gz, gr] of [[hx + 4, hz - 44, 13], [hx + 4, hz + 44, 10]] as [number, number, number][]) {
@@ -673,7 +673,7 @@ scene.add(stCrown.mesh(new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughne
 
 for (let i = 0; i < facades.length; i++) scene.add(towers[i].mesh(facades[i].material, "towers-" + i));
 scene.add(arcade.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(1, 0.85, 0.6), emissiveIntensity: 5 }), "convention-arcade"));
-scene.add(globesC.mesh(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.04, 0.06, 0.07), roughness: 0.06, metalness: 0.85, emissive: new THREE.Color(0.8, 0.95, 1.0), emissiveMap: ledSphereTexture(), emissiveIntensity: 1.0 }), "convention-globes"));
+scene.add(globesC.mesh(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.04, 0.06, 0.07), roughness: 0.06, metalness: 0.85, emissive: new THREE.Color(1.0, 0.72, 0.32), emissiveMap: ledSphereTexture(), emissiveIntensity: Number(params.get("cglobe") ?? 2.2) }), "convention-globes"));
 signs.forEach((sg, i) => scene.add(sg.mesh(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(...signColors[i]), emissiveIntensity: Number(params.get("sign") ?? 3), side: THREE.DoubleSide }), "signs-" + i)));
 scene.add(signBacks.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }), "sign-backs"));
 scene.add(goldCrowns.mesh(new THREE.MeshStandardMaterial({ color: 0x1a1206, roughness: 0.4, metalness: 0.6, emissive: new THREE.Color(1.0, 0.55, 0.14), emissiveIntensity: Number(params.get("gold") ?? 1.1), side: THREE.DoubleSide }), "gold-crowns"));
