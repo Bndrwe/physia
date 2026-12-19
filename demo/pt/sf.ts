@@ -548,7 +548,7 @@ for (let i = 0; i < 170000; i++) {
   const h = (0.2 + 0.45 * p * p + rnd() * 0.15) * (1 + far);
   const g = rnd();
   blade(fg, x, y - 0.03, z, h, (0.005 + 0.005 * rnd()) * (1 + 5 * far), rnd() * Math.PI * 2, 0.2 + rnd() * 0.6,
-    [0.04 + 0.02 * g, 0.06 + 0.02 * g, 0.015], [0.22 + 0.1 * g, 0.3 + 0.1 * g, 0.04 + 0.03 * g]);
+    [0.06 + 0.03 * g, 0.09 + 0.03 * g, 0.02], [0.3 + 0.12 * g, 0.4 + 0.1 * g, 0.06 + 0.04 * g]);
 }
 const shrubs = new Soup();
 // coyote brush and coastal sage: low mounded shrubs built from small leaf cards,
@@ -568,7 +568,7 @@ const bush = (x: number, y: number, z: number, R: number, Hh: number, col: RGB, 
     const a = rnd() * Math.PI * 2, u = Math.sqrt(rnd()), shell = 0.55 + 0.45 * Math.sqrt(rnd());
     const ux = Math.cos(a) * Math.sqrt(1 - u * u), uz = Math.sin(a) * Math.sqrt(1 - u * u);
     const px = lx + ux * lr * shell, py = y + u * lh * shell, pz = lz + uz * lr * shell;
-    const q = (0.03 + 0.11 * Math.pow(rnd(), 2)) * Math.sqrt(R);
+    const q = (0.018 + 0.05 * Math.pow(rnd(), 2)) * Math.sqrt(R);
     // card faces roughly outward with a random twist
     const nx = ux + (rnd() - 0.5) * 1.2, ny = u + (rnd() - 0.5) * 1.2, nz = uz + (rnd() - 0.5) * 1.2;
     const nl = Math.hypot(nx, ny, nz) || 1;
@@ -579,10 +579,11 @@ const bush = (x: number, y: number, z: number, R: number, Hh: number, col: RGB, 
     const shade = (0.7 + 0.4 * u * shell) * (0.75 + 0.5 * rnd()) * tone;
     const fresh = rnd() < 0.25 ? 1.25 : 1;
     const c: RGB = [col[0] * shade * fresh, col[1] * shade * (fresh > 1 ? 1.12 : 1), col[2] * shade];
-    const v0 = shrubs.v(px - tx * q - bx * q, py - by * q, pz - tz * q - bz * q, ...c);
-    const v1 = shrubs.v(px + tx * q - bx * q, py - by * q, pz + tz * q - bz * q, ...c);
-    const v2 = shrubs.v(px + tx * q + bx * q, py + by * q, pz + tz * q + bz * q, ...c);
-    const v3 = shrubs.v(px - tx * q + bx * q, py + by * q, pz - tz * q + bz * q, ...c);
+    const qw = q * 0.5, ql = q * 1.5;
+    const v0 = shrubs.v(px - tx * qw - bx * ql, py - by * ql, pz - tz * qw - bz * ql, ...c);
+    const v1 = shrubs.v(px + tx * qw - bx * ql, py - by * ql, pz + tz * qw - bz * ql, ...c);
+    const v2 = shrubs.v(px + tx * qw + bx * ql, py + by * ql, pz + tz * qw + bz * ql, ...c);
+    const v3 = shrubs.v(px - tx * qw + bx * ql, py + by * ql, pz - tz * qw + bz * ql, ...c);
     shrubs.quad(v0, v1, v2, v3);
   }
 };
@@ -597,8 +598,8 @@ for (let i = 0; i < 9000; i++) {
   const y = ground(x, z);
   const t = rnd();
   const R = (0.6 + rnd() * 1.6 + smooth(0.6, 0.9, p) * 1.2) * (0.45 + 0.55 * smooth(8, 60, r));
-  const col: RGB = t < 0.5 ? [0.1, 0.15, 0.03] : t < 0.85 ? [0.15, 0.21, 0.05] : [0.18, 0.2, 0.08];
-  bush(x, y - 0.15, z, R, R * (0.55 + 0.3 * rnd()), col, Math.round(r < 40 ? 700 : r < 120 ? 200 : 40));
+  const col: RGB = t < 0.5 ? [0.13, 0.19, 0.04] : t < 0.85 ? [0.19, 0.26, 0.06] : [0.22, 0.24, 0.1];
+  bush(x, y - 0.15, z, R, R * (0.55 + 0.3 * rnd()), col, Math.round(r < 40 ? 2600 : r < 120 ? 500 : 60));
 }
 log("grass tris", fg.idx.length / 3, "shrub tris", shrubs.idx.length / 3);
 scene.add(fg.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), "grass"));
